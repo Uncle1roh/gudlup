@@ -226,16 +226,6 @@ export interface Alert {
   action?: string
 }
 
-export interface TherapistRow {
-  id: string
-  name: string
-  crp: string
-  specializations: string[]
-  status: 'active' | 'pending-invitation' | 'pending-verification' | 'declined' | 'removed'
-  email?: string
-  invitedAt?: number
-}
-
 export interface AdminRow {
   id: string
   name: string
@@ -286,7 +276,11 @@ export interface CorporateState {
   eap: EapContact | null
   conventionStart: number
   conventionEnd: number
-  therapists: TherapistRow[]
+  /* No `therapists` here. A company's list of bookable clinicians is
+     not part of this panel's CONFIGURATION: it lives in the database,
+     is written by a therapist redeeming an activation code, and is
+     read by `listCompanyTherapists`. A copy in here was a copy HR
+     could type into, and what HR typed went nowhere. */
   admins: AdminRow[]
   reports: ReportRow[]
   notifications: NotificationPrefs

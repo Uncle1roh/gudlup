@@ -17,6 +17,7 @@ import { clearIntended } from './intended'
 /* `#entrar` — the one sign-in screen, named where every other route is. */
 import { R_LOGIN } from '../components/ambient/stage'
 import { stashMockLegalProfile } from '../data/mockLegal'
+import { marketForCountry } from '../legal/market'
 
 export type Role = 'b2c_user' | 'therapist' | 'admin' | 'hr_admin' | 'sales'
 
@@ -378,7 +379,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           stashMockLegalProfile({
             name: extra?.name || email.split('@')[0], email: email || 'demo@goodloop.app',
             birthDate: extra?.birthDate ?? null, country: extra?.country ?? null,
-            market: extra?.country === 'BR' ? 'BR' : extra?.country === 'IT' ? 'EU' : null,
+            market: marketForCountry(extra?.country),
             locale: extra?.locale ?? null, companyId: extra?.companyId ?? null,
           })
           enter(email, r)
@@ -473,6 +474,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             birth_date: extra?.birthDate || null,
             addressed_as: extra?.addressedAs ?? null,
             country: extra?.country || null,
+            /* The MARKET, written here and not left to the trigger.
+               `profiles_market_guard` (supabase/11) derives it from the
+               country on insert, and this row relied on that entirely — so
+               on a database where that script had not been run every account
+               was created with a null market, and a null market falls back to
+               a guess made from the interface LANGUAGE. The demo path has
+               always written it; this one now does too, and the trigger
+               remains the belt to this braces. */
+            market: marketForCountry(extra?.country) ?? null,
             locale: extra?.locale || 'it',
           })
           if (pErr) {

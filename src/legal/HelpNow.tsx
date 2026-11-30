@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
 import { useLegal } from './LegalContext'
 import { crisisNoticeId } from './types'
+import { crisisPlaceId } from './messages'
 import { legalDoc, blocksFor } from './corpus'
 
 /** Where the Help now button sits: inline in a top bar on most surfaces;
@@ -70,6 +71,10 @@ export function CrisisSheet({ onClose }: { onClose: () => void }) {
     <div className="sheet-scrim helpnow-scrim" role="dialog" aria-modal="true" aria-label={m('NAV-1')} onClick={onClose}>
       <div className="sheet helpnow-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet__grip" aria-hidden="true" />
+        {/* WHOSE numbers. Four words, because somebody handed a foreign
+            country's emergency number cannot otherwise tell whether the app
+            is wrong or their country really uses it (CRS-04). */}
+        <p className="helpnow-sheet__place">{m(crisisPlaceId(market))}</p>
         <ul className="helpnow-sheet__numbers">
           {crisis.map((r) => (
             <li key={r.id}>

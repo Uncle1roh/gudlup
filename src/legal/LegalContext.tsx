@@ -14,7 +14,7 @@ import { useI18n } from '../i18n'
 import { useDataProvider } from '../data/provider'
 import { useAuth } from '../auth/auth'
 import { legalMsg, type LegalMessageId, type Market } from './messages'
-import { DEFAULT_CRISIS, marketForLocale, type CrisisResource } from './market'
+import { DEFAULT_CRISIS, marketForCountry, marketForLocale, type CrisisResource } from './market'
 import type { Acceptance, ConsentEvent, ConsentPurpose, LegalProfile } from './records'
 import { consentState } from './records'
 import { LEGAL_VERSION } from './types'
@@ -107,7 +107,35 @@ export function LegalProvider({ children }: { children: ReactNode }) {
     return () => { alive = false }
   }, [dp])
 
-  const market: Market = profile?.market ?? marketForLocale(locale)
+  /* ---- WHICH MARKET, and why the order ---------------------------------
+
+     This decides the crisis numbers a person in difficulty is handed, the
+     withdrawal period, the governing annex of the Terms and the supervisory
+     authority. Three answers, in descending order of how much they are
+     actually about where the person lives:
+
+       1. the MARKET on their profile. Said once, derived from the country
+          they gave at the door, and the field every market-dependent screen
+          is supposed to read.
+
+       2. their COUNTRY, when the market column is empty. It used not to be
+          consulted at all, and that was the bug: the market is written by a
+          trigger (`profiles_market_guard`, supabase/11) and was not written
+          by the sign-up itself, so on a database where that script had not
+          been run every account had a country and no market — and fell
+          straight through to the guess below.
+
+       3. the INTERFACE LANGUAGE, and only for somebody who has not said
+          where they live: the door, the public legal page, a session with no
+          account yet. A language is not a residence — an Italian reading
+          the app in Portuguese is not in Brazil — so this is the last
+          resort and never overrides either answer above it.
+
+     Reported as "from an account registered in Italy, I still see 188 and
+     the other numbers as emergency just like they are in Brazil". */
+  const market: Market = profile?.market
+    ?? marketForCountry(profile?.country)
+    ?? marketForLocale(locale)
 
   const value = useMemo<LegalApi>(() => {
     const state = consentState(consents)

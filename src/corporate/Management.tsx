@@ -28,11 +28,10 @@ import {
   utilisationHigh,
   RENEWAL_NOTICE_DAYS,
   type CorporateState,
-  type TherapistRow,
 } from './metrics'
 import type { Aggregates } from './data'
 
-export type MgmtTab = 'users' | 'code' | 'licenses' | 'therapists'
+export type MgmtTab = 'users' | 'code' | 'licenses'
 
 interface ManagementProps {
   state: CorporateState
@@ -42,14 +41,21 @@ interface ManagementProps {
 
 export function Management({ state, agg, update }: ManagementProps) {
   const { t } = useI18n()
-  const plus = state.conventionType === 'self-use-plus'
   const [tab, setTab] = useState<MgmtTab>('users')
 
   const tabs: { id: MgmtTab; label: string }[] = [
     { id: 'users', label: 'Users' },
     { id: 'code', label: 'Company Code' },
     { id: 'licenses', label: 'Licenses' },
-    ...(plus ? [{ id: 'therapists' as const, label: 'Therapists' }] : []),
+    /* No therapists tab here. There was one, and HR typed an e-mail
+       address into it: the row went into this panel's own local
+       configuration, showed as "Pending invitation", and nothing was
+       ever sent to anybody. A therapist who really joined never
+       appeared in it either, which is the reported bug — "when the
+       therapist enrolls into the platform, nothing is shown into the
+       HR Dashboard". The Therapists item in the main navigation is
+       the real list: the codes this company issued, who redeemed
+       one, and a way to take them off. One list, and it is true. */
   ]
 
   return (
@@ -66,7 +72,7 @@ export function Management({ state, agg, update }: ManagementProps) {
       {tab === 'users' && <UsersTab state={state} agg={agg} />}
       {tab === 'code' && <CodeTab state={state} agg={agg} update={update} />}
       {tab === 'licenses' && <LicensesTab state={state} agg={agg} />}
-      {tab === 'therapists' && plus && <TherapistsTab state={state} update={update} />}
+
     </>
   )
 }
@@ -273,148 +279,6 @@ function LicensesTab({ state, agg }: { state: CorporateState; agg: Aggregates })
         )}
         <p className="c-note">{t('License count is set by the commercial agreement — not self-service.')}</p>
       </section>
-    </>
-  )
-}
-
-/* ---------------------------------------------------------- therapists --- */
-
-const STATUS_LABEL: Record<TherapistRow['status'], string> = {
-  active: 'Active',
-  'pending-invitation': 'Pending invitation',
-  'pending-verification': 'Pending verification',
-  declined: 'Declined',
-  removed: 'Removed',
-}
-
-function TherapistsTab({ state, update }: { state: CorporateState; update: ManagementProps['update'] }) {
-  const { t } = useI18n()
-  const [email, setEmail] = useState('')
-  const [removing, setRemoving] = useState<TherapistRow | null>(null)
-
-  function invite() {
-    const addr = email.trim().toLowerCase()
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr)) return
-    if (state.therapists.some((x) => x.email === addr && x.status !== 'removed')) return
-    update((s) => ({
-      ...s,
-      therapists: [
-        ...s.therapists,
-        { id: `th-${Date.now()}`, name: '', crp: '', specializations: [], status: 'pending-invitation', email: addr, invitedAt: Date.now() },
-      ],
-    }))
-    setEmail('')
-  }
-
-  function setStatus(id: string, status: TherapistRow['status']) {
-    update((s) => ({ ...s, therapists: s.therapists.map((x) => (x.id === id ? { ...x, status } : x)) }))
-  }
-
-  return (
-    <>
-      <section className="c-card">
-        <header className="c-card__head">
-          <h2>{t('Therapists in your convention')}</h2>
-        </header>
-        <div className="c-inviterow">
-          <input
-            className="c-input"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="therapist@email.com"
-            onKeyDown={(e) => e.key === 'Enter' && invite()}
-          />
-          <button className="c-btn c-btn--primary" onClick={invite}>{t('Invite therapist')}</button>
-        </div>
-
-        {!state.therapists.length ? (
-          <p className="c-small">{t('No therapists yet. Invite therapists to enable professional support.')}</p>
-        ) : (
-          <table className="c-table">
-            <thead>
-              <tr>
-                <th>{t('Name')}</th><th>{t('License (CRP)')}</th><th>{t('Specializations')}</th><th>{t('Status')}</th><th>{t('Actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.therapists.map((th) => (
-                <tr key={th.id}>
-                  <td>{th.name || th.email}</td>
-                  <td className="c-small">{th.crp || '—'}</td>
-                  <td className="c-small">
-                    {th.specializations.length ? th.specializations.map((s) => <span key={s} className="c-badge">{t(s)}</span>) : '—'}
-                  </td>
-                  <td><span className={`c-status c-status--${th.status}`}>{t(STATUS_LABEL[th.status])}</span></td>
-                  <td className="c-small">
-                    {th.status === 'active' && <button className="c-link" onClick={() => setRemoving(th)}>{t('Remove')}</button>}
-                    {th.status === 'pending-invitation' && (
-                      <>
-                        <button className="c-link" onClick={() => setStatus(th.id, 'pending-invitation')}>{t('Resend')}</button>
-                        {' · '}
-                        <button className="c-link" onClick={() => update((s) => ({ ...s, therapists: s.therapists.filter((x) => x.id !== th.id) }))}>
-                          {t('Cancel')}
-                        </button>
-                      </>
-                    )}
-                    {th.status === 'pending-verification' && '—'}
-                    {(th.status === 'removed' || th.status === 'declined') && (
-                      <button className="c-link" onClick={() => setStatus(th.id, 'pending-invitation')}>{t('Re-invite')}</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      {/* Permanent — not dismissible. */}
-      <p className="c-interpret">
-        {t('For privacy reasons, you cannot see which employees are connected to which therapist, or any details about therapy sessions. The only information available is the total number of employees using professional support, shown on the Overview page.')}
-      </p>
-
-      <section className="c-card">
-        <header className="c-card__head"><h2>{t('What you see, and what you do not')}</h2></header>
-        <div className="c-twocol">
-          <div>
-            <div className="c-field__label">{t('HR sees')}</div>
-            <ul className="c-bullets">
-              <li>{t('Name')}</li>
-              <li>{t('License number (CRP)')}</li>
-              <li>{t('Specializations')}</li>
-              <li>{t('Status (Active/Pending/Removed)')}</li>
-            </ul>
-          </div>
-          <div>
-            <div className="c-field__label">{t('HR does NOT see')}</div>
-            <ul className="c-bullets">
-              <li>{t('Patient count')}</li>
-              <li>{t('Session count')}</li>
-              <li>{t('VAS data, notes, reports')}</li>
-              <li>{t('Performance metrics')}</li>
-              <li>{t('Which employee is connected to which therapist')}</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {removing && (
-        <div className="c-scrim" onClick={() => setRemoving(null)} role="dialog" aria-modal="true">
-          <div className="c-modal" onClick={(e) => e.stopPropagation()}>
-            <h2 className="c-h2">{t('Remove {name} from your convention?', { name: removing.name || removing.email || '' })}</h2>
-            <p className="c-lead">
-              {t('Current patients will retain their connection until the end of their current quarterly cycle.')}
-            </p>
-            <div className="c-actions">
-              <button className="c-btn c-btn--ghost" onClick={() => setRemoving(null)}>{t('Cancel')}</button>
-              <button className="c-btn c-btn--primary" onClick={() => { setStatus(removing.id, 'removed'); setRemoving(null) }}>
-                {t('Remove')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   )
 }

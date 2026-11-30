@@ -24,7 +24,8 @@
 import { useState } from 'react'
 import { useI18n } from '../i18n'
 import { conventionBlurb, conventionLabel, type EapContact } from '../data/convention'
-import { generateCompanyCode, type CorporateState, type TherapistRow } from './metrics'
+import { generateCompanyCode, type CorporateState } from './metrics'
+import { CompanyTherapists } from './CompanyTherapists'
 import { BrandLogo } from '../components/Brand'
 
 interface SetupProps {
@@ -44,8 +45,6 @@ export function SetupWizard({ state, onDone }: SetupProps) {
 
   // the convention's EAP when it carries one, so finishing setup never blanks it
   const [eap, setEap] = useState<EapContact>(() => state.eap ?? { provider: '', phone: '', email: '', website: '', info: '' })
-  const [invites, setInvites] = useState<TherapistRow[]>([])
-  const [inviteEmail, setInviteEmail] = useState('')
 
   /* Step 4 does not exist without Professional Support, so the step AFTER 3 is
      5 in that case. Keeping the numbering stable (rather than renumbering the
@@ -60,23 +59,11 @@ export function SetupWizard({ state, onDone }: SetupProps) {
     )
   }
 
-  function sendInvite() {
-    const email = inviteEmail.trim().toLowerCase()
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return
-    if (invites.some((i) => i.email === email)) return
-    setInvites((list) => [
-      ...list,
-      { id: `inv-${Date.now()}`, name: '', crp: '', specializations: [], status: 'pending-invitation', email, invitedAt: Date.now() },
-    ])
-    setInviteEmail('')
-  }
-
   function finish() {
     onDone({
       setupDoneAt: Date.now(),
       companyCode: code,
       eap: eap.provider.trim() && eap.phone.trim() ? eap : null,
-      therapists: invites,
     })
   }
 
@@ -154,41 +141,28 @@ export function SetupWizard({ state, onDone }: SetupProps) {
           </>
         )}
 
+        {/* STEP 4 — the therapists your people will be able to book.
+
+            This step used to take e-mail addresses, list each one as
+            "Invitation sent", and explain underneath that "existing
+            goodloop therapists receive a notification to accept" and
+            "new ones get an email to register". None of that exists:
+            the rows went into this panel's own local configuration and
+            nothing was ever sent to anybody.
+
+            The real mechanism is the one below, and the only one: the
+            company issues an activation code and sends it to the
+            clinician, who redeems it in their own workspace and appears
+            on the list. HR never types a name, because a name typed by
+            an employer is not a verified professional. Same component as
+            the panel's Therapists screen, so the two cannot drift. */}
         {step === 4 && plus && (
           <>
-            <h1 className="c-h1">{t('Invite therapists')}</h1>
+            <h1 className="c-h1">{t('The therapists your people can book')}</h1>
             <p className="c-lead">
-              {t('Add the licensed professionals who will provide therapy sessions. You can invite them now or later.')}
+              {t('Issue a code for each professional you want on your list and send it to them. They enter it in their own goodloop workspace and appear here once they have. You can do this now or later.')}
             </p>
-            <div className="c-inviterow">
-              <input
-                className="c-input"
-                type="email"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="therapist@email.com"
-                onKeyDown={(e) => e.key === 'Enter' && sendInvite()}
-              />
-              <button className="c-btn c-btn--primary" onClick={sendInvite}>{t('Send invite')}</button>
-            </div>
-            <ul className="c-invitelist">
-              {invites.map((i) => (
-                <li key={i.id}>
-                  <span className="c-avatar" aria-hidden="true">{(i.email ?? '').slice(0, 2).toUpperCase()}</span>
-                  <span className="c-invitelist__mail">{i.email}</span>
-                  <span className="c-small">{t('Invitation sent')}</span>
-                  <button className="c-link" onClick={() => setInvites((l) => l.filter((x) => x.id !== i.id))}>
-                    {t('Remove')}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="c-panel">
-              <div className="c-panel__label">{t('What happens next')}</div>
-              <p className="c-small">
-                {t('Existing goodloop therapists receive a notification to accept. New ones get an email to register and complete credential verification. Status updates appear in Management.')}
-              </p>
-            </div>
+            <CompanyTherapists companyId={code} actor={state.profile.contactEmail || undefined} />
             <div className="c-actions">
               <button className="c-btn c-btn--ghost" onClick={() => back(4)}>{t('Back')}</button>
               <button className="c-btn c-btn--primary" onClick={() => next(4)}>{t('Continue')}</button>
@@ -212,7 +186,10 @@ export function SetupWizard({ state, onDone }: SetupProps) {
                 <dd className="c-mono">{code} <button className="c-link" onClick={copyCode}>{copied ? t('Copied') : t('Copy')}</button></dd>
               </div>
               <div><dt>{t('EAP contact')}</dt><dd>{eap.provider || t('Generic crisis helpline')}</dd></div>
-              {plus && <div><dt>{t('Therapists invited')}</dt><dd>{invites.length}</dd></div>}
+              {/* No "Therapists invited: 2". It counted e-mail addresses
+                  typed into a step that sent nothing; who is actually on the
+                  list is the Therapists screen, and it is read from the
+                  database. */}
             </dl>
             <ul className="c-bullets">
               <li>{t('Share the company code with employees so they can register.')}</li>

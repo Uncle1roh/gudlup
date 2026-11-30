@@ -315,7 +315,22 @@ function CompanyActivation() {
     try {
       const res = await dp.redeemCompanyTherapistCode(entered)
       if (res.ok) {
-        setMsg({ ok: true, text: t('Done — you are on {company}\u2019s list. Their people can book you.', { company: res.companyId }) })
+        /* THE COMPANY'S NAME, not its code. This said "you are on
+           LOONEY-2026-BR's list", and the code is the one string in that
+           sentence the clinician has no way to check: they were handed an
+           activation code, not a company id, and two customers can have
+           codes that differ by a character. The lookup is the same narrow
+           one the sign-up form uses — a name and whether the contract
+           is live, nothing else. If it cannot answer the code stands,
+           because naming the wrong company would be worse than naming
+           none. */
+        const co = await dp.lookupCompanyCode(res.companyId).catch(() => null)
+        setMsg({
+          ok: true,
+          text: t('Done — you are on {company}\u2019s list. Their people can book you.', {
+            company: co?.name?.trim() || res.companyId,
+          }),
+        })
         setCode('')
       } else {
         setMsg({

@@ -171,6 +171,27 @@ export const LEGAL_MESSAGES = {
     'pt-BR': 'Emergência 112 · {supportLine} — ou vá ao pronto-socorro mais próximo. A goodloop não atende emergências.', // draft — not in register
     it: 'Emergenze 112 · {supportLine} — oppure vai al pronto soccorso più vicino. goodloop non risponde alle emergenze.' },
 
+  /* WHOSE NUMBERS these are. Four words above the list, tier D.
+     
+     It is here because a person handed a foreign country's emergency number
+     has no way to tell whether the app is wrong or their country really uses
+     it — reported as "from an account registered in Italy, I still see 188
+     and the other numbers as emergency just like they are in Brazil. Is this
+     the correct number to put?". A misconfigured market is now readable from
+     the sheet itself instead of being dangerous and silent.
+     
+     Two ids rather than one with a variable, like WEB-1 / WEB-1-EU above: a
+     place name interpolated into a safety string would have to come from
+     outside the catalogue, which is the one thing MN-26 forbids. */
+  'CRS-04': { tier: 'D', market: 'BR',
+    en: 'Numbers for Brazil',
+    'pt-BR': 'Números para o Brasil',
+    it: 'Numeri per il Brasile' }, // draft — not in register
+  'CRS-04-EU': { tier: 'D', market: 'EU',
+    en: 'Numbers for Europe',
+    'pt-BR': 'Números para a Europa',
+    it: 'Numeri per l’Europa' }, // draft — not in register
+
   /* The sentence under the numbers in the Help sheet. It was a plain t()
      string in `HelpNow.tsx`, which is the one place safety copy may not live
      (MN-26); it is here now, and it opens by saying that asking was the
@@ -481,6 +502,10 @@ export function withdrawalLineId(market: Market): LegalMessageId {
 }
 export function registrationLineId(market: Market): LegalMessageId {
   return market === 'BR' ? 'PRF-1' : 'PRF-1-IT'
+}
+/** Whose emergency numbers the crisis sheet is showing. */
+export function crisisPlaceId(market: Market): LegalMessageId {
+  return market === 'BR' ? 'CRS-04' : 'CRS-04-EU'
 }
 
 /** The statutory withdrawal period, in days, per market (PAY-05). */

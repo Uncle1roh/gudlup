@@ -25,6 +25,10 @@ export const IT_CORPORATE: Record<string, string> = {
   'Someone at goodloop has deactivated it. If you think that is a mistake, write to support.':
     'È stato disattivato da goodloop. Se pensi che sia un errore, scrivi all’assistenza.',
   'Copy the invitation': 'Copia l’invito',
+  /* setup, passo 4: i terapeuti si aggiungono con un codice, non per e-mail */
+  'The therapists your people can book': 'I terapeuti che le vostre persone possono prenotare',
+  'Issue a code for each professional you want on your list and send it to them. They enter it in their own goodloop workspace and appear here once they have. You can do this now or later.':
+    'Generate un codice per ogni professionista che volete nel vostro elenco e mandateglielo. Lo inserisce nel proprio spazio di lavoro goodloop e compare qui appena l’ha fatto. Si può fare adesso o più tardi.',
   'Copied': 'Copiato',
   'Check the address before you send an invitation.': 'Controllate l’indirizzo prima di mandare un invito.',
   'The invitations copied from this screen will point to {url}, which is the address this panel is open on. If that is not the address your people should use, tell goodloop support before sending them.':
@@ -426,6 +430,10 @@ export const PT_CORPORATE: Record<string, string> = {
   'Someone at goodloop has deactivated it. If you think that is a mistake, write to support.':
     'Alguém na goodloop a desativou. Se achar que foi um erro, escreva para o suporte.',
   'Copy the invitation': 'Copiar o convite',
+  /* setup, passo 4: terapeutas entram por código, não por e-mail */
+  'The therapists your people can book': 'Os terapeutas que as suas pessoas podem agendar',
+  'Issue a code for each professional you want on your list and send it to them. They enter it in their own goodloop workspace and appear here once they have. You can do this now or later.':
+    'Gere um código para cada profissional que quiser na sua lista e envie para ele. Ele informa o código no próprio espaço de trabalho da goodloop e aparece aqui assim que fizer isso. Dá para fazer agora ou mais tarde.',
   'Copied': 'Copiado',
   'Check the address before you send an invitation.': 'Confira o endereço antes de enviar um convite.',
   'The invitations copied from this screen will point to {url}, which is the address this panel is open on. If that is not the address your people should use, tell goodloop support before sending them.':

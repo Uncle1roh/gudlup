@@ -180,7 +180,6 @@ export function defaultState(tenant: Tenant = FALLBACK_TENANT): CorporateState {
     eap: tenant.eap,
     conventionStart: tenant.startsAt,
     conventionEnd: tenant.endsAt,
-    therapists: [],
     admins: [],
     reports: [],
     notifications: {
@@ -582,9 +581,12 @@ function realAlerts(state: CorporateState, enrolled: number | null): Alert[] {
       action: 'View',
     })
   }
-  for (const th of state.therapists.filter((x) => x.status === 'active')) {
-    alerts.push({ id: `a-th-${th.id}`, kind: 'therapist', text: '{name} accepted your invitation', vars: { name: th.name }, at: now - 3 * DAY, action: 'View' })
-  }
+  /* No "{name} accepted your invitation". It was built from a status the
+     HR admin set themselves, on a screen whose invitations were never
+     sent. A therapist joining the list IS a real event and belongs here,
+     but the fact lives in the database (`listCompanyTherapists`) and
+     this function is synchronous; until that is wired, the Therapists
+     screen is where the list is read. */
   return alerts
 }
 
@@ -729,9 +731,12 @@ export function demoAggregates(state: CorporateState, respondents = state.consen
       action: 'View',
     })
   }
-  for (const th of state.therapists.filter((x) => x.status === 'active')) {
-    alerts.push({ id: `a-th-${th.id}`, kind: 'therapist', text: '{name} accepted your invitation', vars: { name: th.name }, at: now - 3 * DAY, action: 'View' })
-  }
+  /* No "{name} accepted your invitation". It was built from a status the
+     HR admin set themselves, on a screen whose invitations were never
+     sent. A therapist joining the list IS a real event and belongs here,
+     but the fact lives in the database (`listCompanyTherapists`) and
+     this function is synchronous; until that is wired, the Therapists
+     screen is where the list is read. */
 
   return {
     kpis,
