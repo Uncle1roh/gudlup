@@ -1170,6 +1170,16 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       if (error) return 0
       return Number(data ?? 0)
     },
+    async countCompanyEnrolled() {
+      /* NULL on failure, not 0: a database that has not run supabase/46 has
+         no such function, and answering zero would put "0 registered" on a
+         dashboard as though it had been counted. The dashboard shows
+         unknown for null and says so. */
+      const { data, error } = await sb.rpc('hr_company_enrolled_count')
+      if (error) return null
+      const n = Number(data)
+      return Number.isFinite(n) ? n : null
+    },
     async revokeUnlistedMembers() {
       const { data, error } = await sb.rpc('hr_revoke_unlisted_members')
       if (error) throw error

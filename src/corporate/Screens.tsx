@@ -69,9 +69,12 @@ export function Overview({ admin, agg, state, onOpenReports, onOpenManagement }:
       <div className="c-kpis">
         <Kpi
           label={t('Registered')}
-          value={registered}
+          value={k.enrolled}
           sub={t('of {n} licenses', { n: k.licences })}
-          trend={registered != null ? t('+{n} this month', { n: k.registeredDelta }) : null}
+          /* No "+n this month": nothing records when an account was
+             created against a company, so the delta was a constant 34. */
+          trend={null}
+          noneLabel={t('Not available')}
         />
         <Kpi
           label={t('Active users')}
@@ -97,8 +100,11 @@ export function Overview({ admin, agg, state, onOpenReports, onOpenManagement }:
             <h2>{t('Registration & Activation')}</h2>
             <span className="c-small">{t('Cumulative · last 12 weeks')}</span>
           </header>
-          {suppressed(k.registered) ? (
-            <NotEnoughData />
+          {/* `hasUsageData` as well as the k-anonymity check: a company
+              big enough to publish still has no registration series
+              behind it, because nothing computes one yet. */}
+          {!agg.hasUsageData || suppressed(k.registered) ? (
+            <NotEnoughData note={!agg.hasUsageData ? t('No usage data is being collected for this company yet.') : undefined} />
           ) : (
             <>
               <LineChart
@@ -129,8 +135,8 @@ export function Overview({ admin, agg, state, onOpenReports, onOpenManagement }:
             <h2>{t('Session Volume')}</h2>
             <span className="c-small">{t('By duration · last 12 weeks')}</span>
           </header>
-          {suppressed(k.sessions) ? (
-            <NotEnoughData />
+          {!agg.hasUsageData || suppressed(k.sessions) ? (
+            <NotEnoughData note={!agg.hasUsageData ? t('No usage data is being collected for this company yet.') : undefined} />
           ) : (
             <>
               <GroupedBars
@@ -185,13 +191,13 @@ export function Overview({ admin, agg, state, onOpenReports, onOpenManagement }:
   )
 }
 
-function Kpi({ label, value, sub, trend }: { label: string; value: number | null; sub: string; trend: string | null }) {
+function Kpi({ label, value, sub, trend, noneLabel }: { label: string; value: number | null; sub: string; trend: string | null; noneLabel?: string }) {
   const { t, locale } = useI18n()
   return (
     <article className="c-kpi">
       <div className="c-kpi__label">{label}</div>
       {value == null ? (
-        <div className="c-kpi__none">{t('Not enough data yet')}</div>
+        <div className="c-kpi__none">{noneLabel ?? t('Not enough data yet')}</div>
       ) : (
         <>
           <div className="c-kpi__value">{typeof value === 'number' ? value.toLocaleString(locale) : value}</div>
@@ -224,7 +230,7 @@ export function Engagement({ agg }: { agg: A }) {
   const k = agg.kpis
   const registered = cellValue(k.registered)
 
-  if (registered == null) {
+  if (!agg.hasUsageData || registered == null) {
     return (
       <>
         <h1 className="c-h1">{t('Engagement')}</h1>
@@ -333,6 +339,22 @@ export function Wellbeing({ agg }: { agg: A }) {
   const w = agg.wellbeing
   const who5 = cellValue(w.who5Current)
   const who5Trend = movement(who5, w.who5Previous, 1, 0)
+
+  /* Nothing on this screen has a source yet: no WHO-5 aggregate, no
+     GL-Check dimensions, no mood distribution, and no industry dataset to
+     benchmark against. The permanent interpretation note stays — it is what
+     this page WOULD mean — and the rest says so rather than drawing five
+     charts from empty arrays. */
+  if (!agg.hasUsageData) {
+    return (
+      <>
+        <h1 className="c-h1">{t('Wellbeing')}</h1>
+        <NotEnoughData note={t('No wellbeing measures have been collected for this company yet. They are opt-in, anonymous, and appear here once at least {n} people have taken part.', { n: MIN_CELL })} />
+        <p className="c-interpret">{t(WHO5_NOTE)}</p>
+        <PrivacyFooter />
+      </>
+    )
+  }
 
   return (
     <>

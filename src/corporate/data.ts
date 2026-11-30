@@ -27,6 +27,7 @@ import {
   cell,
   pct,
   type Alert,
+  type Cell,
   type CorporateState,
   type EngagementData,
   type KpiSet,
@@ -35,6 +36,7 @@ import {
 } from './metrics'
 import { PATHWAYS } from '../data/selfuse'
 import { GL_CHECK_QUESTIONS } from '../data/measures'
+import { demoFixturesOn } from '../app/environment'
 
 const KEY = 'gl.corporate'
 
@@ -175,7 +177,13 @@ export function defaultState(tenant: Tenant = FALLBACK_TENANT): CorporateState {
       licenceAlert: true,
       therapistStatus: true,
     },
-    consented: Math.round(tenant.licences * 0.756),
+    /* Nobody, until somebody has. This was 75.6% of the licence count —
+       so a company with 88 licences and nothing else was told that 67 of
+       its people had opted into aggregate sharing, on Management and on
+       Settings and in the PDF. The opt-in is a per-person consent and
+       there is no aggregate of it yet; zero is the honest figure and the
+       screens read it as "not enough data". */
+    consented: demoFixturesOn() ? Math.round(tenant.licences * 0.756) : 0,
   }
 }
 
@@ -384,6 +392,30 @@ export interface Aggregates {
   wellbeing: WellbeingData
   professionalSupport: ProfessionalSupport | null
   alerts: Alert[]
+  /**
+   * Whether there is a USAGE AGGREGATE behind this dashboard at all.
+   *
+   * Not the same question as k-anonymity. `suppressed(cell)` means "too few
+   * people to publish this"; `hasUsageData: false` means nothing is being
+   * counted yet — no sessions figure, no WHO-5, no retention, no mood, no
+   * pathway ranking, because no aggregate exists to read. The screens show
+   * one honest line instead of a chart drawn from nothing.
+   *
+   * True only on the commercial demo, which is where the fabricated numbers
+   * belong and the only place they ever should have been.
+   */
+  hasUsageData: boolean
+}
+
+/**
+ * What this dashboard can actually count about its own company.
+ *
+ * One number today: how many employee accounts carry the code
+ * (`countCompanyEnrolled`). `null` means it could not be read — an old
+ * database, a refused call — and is shown as unknown, not as zero.
+ */
+export interface CountedFacts {
+  enrolled: number | null
 }
 
 /**
@@ -394,7 +426,162 @@ export interface Aggregates {
  * aggregate sharing) and the suppression paths across every screen light up,
  * because each Cell carries that population with it.
  */
-export function buildAggregates(state: CorporateState, respondents = state.consented): Aggregates {
+/**
+ * The dashboard's numbers: the real ones, or the demo's.
+ *
+ * WHAT WENT WRONG HERE. Everything below `demoAggregates` is generated —
+ * "registered" was 87% of the licence count, and sessions, retention, WHO-5,
+ * the mood distribution, the pathway ranking and an "anonymous industry
+ * average" came out of a hash of the company id. It ran for every company,
+ * always, with no flag in front of it, so the first PO to enrol as an HR
+ * admin opened a panel about a company of seventy-six people on the day they
+ * had two. A reachable fixture IS the defect.
+ *
+ * So the generated version is now the DEMO path and nothing else reaches it.
+ * A real company gets `realAggregates`: the one number the platform can
+ * count, and an honest blank everywhere else.
+ */
+export function buildAggregates(
+  state: CorporateState,
+  counted: CountedFacts = { enrolled: null },
+  respondents = state.consented,
+): Aggregates {
+  return demoFixturesOn()
+    ? demoAggregates(state, respondents)
+    : realAggregates(state, counted)
+}
+
+/* -------------------------------------------------------- the real one --- */
+
+/** A figure with nobody behind it: suppressed by every reader of a `Cell`. */
+const none = (): Cell => cell(0, 0)
+
+/**
+ * What the platform actually knows about one company.
+ *
+ * The enrolled count is real. Everything else is a cell with a population of
+ * zero, which every screen already reads as "not enough data yet" — the path
+ * that existed for a company too small to publish, and is now also the path
+ * for a metric nothing computes. The series are empty and `hasUsageData` is
+ * false, so no chart is drawn from them.
+ *
+ * `enrolled: null` (the count could not be read) is NOT zero: it arrives as
+ * a cell with no population, so the card says unknown rather than claiming
+ * nobody has signed up.
+ */
+export function realAggregates(state: CorporateState, counted: CountedFacts): Aggregates {
+  const enrolled = counted.enrolled
+  const kpis: KpiSet = {
+    registered: enrolled == null ? none() : cell(enrolled, enrolled),
+    /* The contractual count, outside the k-anonymity floor — see `enrolled`
+       in metrics.ts for why the two are not the same field. */
+    enrolled,
+    licences: state.licences,
+    registeredDelta: 0,
+    active7: none(),
+    activationPct: none(),
+    weeklyActivePct: none(),
+    retention30: none(),
+    sessions: none(),
+    sessionsPerUserWeek: none(),
+    who5Avg: none(),
+    glCheckAvg: none(),
+    /* Null, not a number: `movement()` returns null for a missing side, so
+       no trend arrow is drawn against a period nobody measured. */
+    previous: { active7: null, sessions: null, who5Avg: null, glCheckAvg: null },
+  }
+
+  const engagement: EngagementData = {
+    registrationSeries: [],
+    activeSeries: [],
+    sessionsByWeek: [],
+    frequency: [],
+    durationSplit: [],
+    pathways: [],
+  }
+
+  const wellbeing: WellbeingData = {
+    who5Series: [],
+    who5Current: none(),
+    who5Previous: null,
+    who5Reference: { low: 50, high: 70 },
+    /* The dimensions keep their labels — the panel still names what WOULD be
+       measured, each reading "not enough data", which is more use to a
+       sponsor than an empty card. */
+    dimensions: GL_CHECK_QUESTIONS.map((q) => ({
+      key: q.id, label: q.label, current: none(), previous: null,
+    })),
+    moodSeries: [],
+    moodCurrent: null,
+    moodPrevious: null,
+    moodResponses: 0,
+    moodRespondents: 0,
+    /* No benchmark. There is no industry dataset behind this product, and
+       the four rows here were four numbers somebody typed. */
+    benchmark: [],
+  }
+
+  return {
+    kpis,
+    engagement,
+    wellbeing,
+    /* Never a separate figure for professionally guided use (SPN-04). */
+    professionalSupport: null,
+    alerts: realAlerts(state, enrolled),
+    hasUsageData: false,
+  }
+}
+
+/**
+ * The alerts that are facts rather than figures.
+ *
+ * A report HR generated, the end of its own convention, its own therapist
+ * invitations: all of it is this company's own configuration, which it typed
+ * in. The licence-utilisation alert is kept only when the enrolled count was
+ * actually read — it used to fire off the fabricated 87%, so every company
+ * was told it was nearly out of licences.
+ */
+function realAlerts(state: CorporateState, enrolled: number | null): Alert[] {
+  const now = Date.now()
+  const alerts: Alert[] = []
+  const latest = state.reports.find((r) => !r.viewed)
+  if (latest) {
+    alerts.push({ id: `a-${latest.id}`, kind: 'report', text: '{name} is ready for download', vars: { name: latest.name }, at: latest.generatedAt, action: 'Download' })
+  }
+  const days = Math.ceil((state.conventionEnd - now) / DAY)
+  if (days <= 60) {
+    alerts.push({
+      id: 'a-renewal',
+      kind: 'renewal',
+      text: 'Your convention expires on {date} — {n} days remaining',
+      vars: { date: localeDate(state.conventionEnd, { month: 'short', day: 'numeric', year: 'numeric' }), n: days },
+      at: now - DAY,
+      action: 'View',
+    })
+  }
+  if (enrolled != null && state.licences > 0 && enrolled / state.licences >= 0.8) {
+    alerts.push({
+      id: 'a-lic',
+      kind: 'licences',
+      text: '{n}% of licenses are in use — consider expanding',
+      vars: { n: pct(enrolled, state.licences) },
+      at: now,
+      action: 'View',
+    })
+  }
+  for (const th of state.therapists.filter((x) => x.status === 'active')) {
+    alerts.push({ id: `a-th-${th.id}`, kind: 'therapist', text: '{name} accepted your invitation', vars: { name: th.name }, at: now - 3 * DAY, action: 'View' })
+  }
+  return alerts
+}
+
+/* -------------------------------------------------------- the demo one ---
+
+   Generated, deterministic, and reachable ONLY from a build or tab where the
+   commercial team is giving a demo (`demoFixturesOn`). Read the header of
+   `buildAggregates` before touching it. */
+
+export function demoAggregates(state: CorporateState, respondents = state.consented): Aggregates {
   const rnd = seeded(state.companyId)
   const licences = state.licences
   const registered = Math.min(licences, Math.round(licences * 0.87))
@@ -404,6 +591,7 @@ export function buildAggregates(state: CorporateState, respondents = state.conse
 
   const kpis: KpiSet = {
     registered: cell(registered, registered),
+    enrolled: registered,
     licences,
     registeredDelta: 34,
     active7: cell(active7, registered),
@@ -539,5 +727,6 @@ export function buildAggregates(state: CorporateState, respondents = state.conse
     /* Never a separate figure for professionally guided use (SPN-04). */
     professionalSupport: null,
     alerts,
+    hasUsageData: true,
   }
 }

@@ -40,7 +40,11 @@ import { wt } from '../src/workspace/i18n'
 import { buildSessionReportPdf, buildBatchReportPdf } from '../src/workspace/sessionPdf'
 import { buildCorporateReportPdf } from '../src/corporate/reportPdf'
 import { demoWorkspace } from '../src/workspace/data'
-import { buildAggregates, defaultState } from '../src/corporate/data'
+import { demoAggregates, realAggregates, defaultState } from '../src/corporate/data'
+/* `demoAggregates`, not `buildAggregates`: these cases are about a report
+   with numbers IN it, and the populated figures are now the demo path only
+   (src/corporate/data.ts). A real company's report is asserted at the end of
+   this section — it has to say it has nothing, not print a seed. */
 
 let passed = 0
 function assert(cond: unknown, msg: string) {
@@ -253,7 +257,7 @@ async function main() {
     'Professional support utilization',
   ]
 
-  const agg = buildAggregates(corp, 189)
+  const agg = demoAggregates(corp, 189)
   const big = await parse(
     buildCorporateReportPdf({
       state: corp,
@@ -296,7 +300,7 @@ async function main() {
   const small = await parse(
     buildCorporateReportPdf({
       state: corp,
-      agg: buildAggregates(corp, 2),
+      agg: demoAggregates(corp, 2),
       name: 'August 2026 — Monthly Report',
       periodFrom: Date.UTC(2026, 7, 1),
       periodTo: Date.UTC(2026, 7, 31),
@@ -311,7 +315,7 @@ async function main() {
   const noTherapy = await parse(
     buildCorporateReportPdf({
       state: selfUseOnly,
-      agg: buildAggregates(selfUseOnly, 189),
+      agg: demoAggregates(selfUseOnly, 189),
       name: 'August 2026 — Monthly Report',
       periodFrom: Date.UTC(2026, 7, 1),
       periodTo: Date.UTC(2026, 7, 31),
@@ -326,7 +330,7 @@ async function main() {
   const partial = await parse(
     buildCorporateReportPdf({
       state: corp,
-      agg: buildAggregates(corp, 189),
+      agg: demoAggregates(corp, 189),
       name: 'Custom',
       periodFrom: Date.UTC(2026, 7, 1),
       periodTo: Date.UTC(2026, 7, 31),
@@ -335,6 +339,33 @@ async function main() {
   )
   assert(partial.has('Adoption'), 'a partial export includes the section that was chosen')
   assert(!partial.has('GL-Check dimensions'), 'a partial export omits sections that were not chosen')
+
+  /* ---- a REAL company's report ----------------------------------------
+
+     The dashboard used to compute "registered" as 87% of the licence count
+     and generate everything else from a hash of the company id, so this
+     document went to sponsors full of numbers nobody had measured. A real
+     company's export now says what it has, which is a licence count and
+     the seats in use. */
+  const real = await parse(
+    buildCorporateReportPdf({
+      state: corp,
+      agg: realAggregates(corp, { enrolled: 2 }),
+      name: 'August 2026 — Monthly Report',
+      periodFrom: Date.UTC(2026, 7, 1),
+      periodTo: Date.UTC(2026, 7, 31),
+      sections: ALL_SECTIONS,
+    }).render(),
+  )
+  assert(real.has('Not enough data'), 'a real company with no usage data says so')
+  assert(real.has('Industry benchmark not yet available'), 'and claims no industry benchmark')
+  /* Each fabricated constant asserted by its own value, so a return of any
+     one of them fails here rather than on a sponsor's desk. */
+  for (const invented of ['1,284', '1284', '76 of 88', '/ 100', '3.2']) {
+    assert(!real.all.includes(invented), `the export never prints the fabricated "${invented}"`)
+  }
+  assert(/Registered\s*2 of \d+/.test(real.all), 'it does print the two facts it has: seats in use of licences')
+
 
   console.log(`\n${passed} assertions passed.`)
 }

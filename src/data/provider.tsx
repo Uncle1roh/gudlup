@@ -279,6 +279,22 @@ export interface DataProvider {
   /** How many accounts hold the company code without being on the list. A
       count and nothing else: no addresses, no names, nothing they did. */
   countUnlistedMembers(companyId?: string): Promise<number>
+  /**
+   * How many EMPLOYEE accounts actually hold this company's code.
+   *
+   * The company dashboard's one real number. Its KPI panel used to compute
+   * "registered" from the licence count — 88 licences produced 76 registered
+   * — so an HR admin who had just signed up and had two people enrolled was
+   * shown a dashboard about a company of seventy-six. This is the figure
+   * that replaces it.
+   *
+   * A COUNT, like `countUnlistedMembers`: no names, no addresses, nothing
+   * anybody did. `null` means it could not be read (an old database that has
+   * not run supabase/46), which the dashboard shows as unknown rather than
+   * as zero — a zero that means "we could not ask" is the same mistake in
+   * the other direction.
+   */
+  countCompanyEnrolled(companyId?: string): Promise<number | null>
   /** Disconnect every one of them. Returns how many lost the convention. */
   revokeUnlistedMembers(companyId?: string): Promise<number>
   /** Asked at the door, BEFORE the account exists: does this code open

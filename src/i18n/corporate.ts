@@ -111,6 +111,14 @@ export const IT_CORPORATE: Record<string, string> = {
   '{trend} · {delta} vs {period}': '{trend} · {delta} rispetto al {period}',
   'Not enough data yet': 'Dati ancora insufficienti',
   'Metrics require at least {n} participants.': 'I dati compaiono solo con almeno {n} partecipanti.',
+  /* quando non c'è ancora NIENTE da contare — non "troppo poche persone", ma nessun aggregato (src/corporate/data.ts) */
+  'No usage data is being collected for this company yet.':
+    'Per questa azienda non viene ancora raccolto nessun dato di utilizzo.',
+  'No wellbeing measures have been collected for this company yet. They are opt-in, anonymous, and appear here once at least {n} people have taken part.':
+    'Per questa azienda non è ancora stata raccolta nessuna misura di benessere. Sono volontarie, anonime, e compaiono qui quando hanno partecipato almeno {n} persone.',
+  'Not available': 'Non disponibile',
+  'How many people have used this code is not available yet.':
+    'Quante persone hanno usato questo codice non è ancora disponibile.',
   'Registration & Activation': 'Registrazioni e attivazioni',
   'Cumulative · last 12 weeks': 'Cumulativo · ultime 12 settimane',
   'Active 7d': 'Attivi 7 gg',
@@ -504,6 +512,14 @@ export const PT_CORPORATE: Record<string, string> = {
   '{trend} · {delta} vs {period}': '{trend} · {delta} em relação ao {period}',
   'Not enough data yet': 'Ainda não há dados suficientes',
   'Metrics require at least {n} participants.': 'Os dados só aparecem com pelo menos {n} participantes.',
+  /* quando ainda não há NADA para contar — não "poucas pessoas", mas nenhum agregado (src/corporate/data.ts) */
+  'No usage data is being collected for this company yet.':
+    'Ainda não há nenhum dado de uso sendo coletado para esta empresa.',
+  'No wellbeing measures have been collected for this company yet. They are opt-in, anonymous, and appear here once at least {n} people have taken part.':
+    'Ainda não foi coletada nenhuma medida de bem-estar para esta empresa. Elas são voluntárias, anônimas, e aparecem aqui quando pelo menos {n} pessoas tiverem participado.',
+  'Not available': 'Indisponível',
+  'How many people have used this code is not available yet.':
+    'Quantas pessoas usaram este código ainda não está disponível.',
   'Registration & Activation': 'Cadastros e ativações',
   'Cumulative · last 12 weeks': 'Acumulado · últimas 12 semanas',
   'Active 7d': 'Ativos 7 dias',

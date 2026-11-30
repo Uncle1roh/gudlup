@@ -831,6 +831,16 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
       const cid = (companyId ?? DEMO_COMPANY_ID).toUpperCase()
       return unlistedFor(cid).length
     },
+    /* The accounts that really carry the code, counted the same way the
+       database function does: active employees, not the employer's own
+       staff. Without fixtures this is usually 0, which is the honest answer
+       and the point — the dashboard then says it has nothing to show. */
+    countCompanyEnrolled: async (companyId) => {
+      await wait()
+      const cid = (companyId ?? DEMO_COMPANY_ID).toUpperCase()
+      return adminUsers.filter((u) =>
+        u.role === 'b2c_user' && u.active !== false && u.companyId?.toUpperCase() === cid).length
+    },
     revokeUnlistedMembers: async (companyId) => {
       await wait()
       const cid = (companyId ?? DEMO_COMPANY_ID).toUpperCase()

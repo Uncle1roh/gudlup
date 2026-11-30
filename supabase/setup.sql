@@ -10896,6 +10896,31 @@ $$;
 revoke all on function hr_unlisted_member_count() from public;
 grant execute on function hr_unlisted_member_count() to authenticated;
 
+-- How many EMPLOYEE accounts actually carry this company's code (script 46).
+-- The company dashboard's one real number: its KPI panel used to compute
+-- "registered" as 87% of the licence count, so a brand-new company with two
+-- people enrolled was shown a dashboard about a company of seventy-six.
+--
+-- ONE INTEGER, for the caller's own company only — the company is taken from
+-- the caller's profile, never passed in, so an HR admin cannot ask about
+-- somebody else's. The employer's own staff do not consume a seat, which is
+-- the same rule company_seat_usage() uses.
+drop function if exists hr_company_enrolled_count();
+create or replace function hr_company_enrolled_count()
+  returns int language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select count(*)::int
+      from profiles p
+     where is_hr()
+       and my_company_id() is not null
+       and p.company_id = my_company_id()
+       and p.active
+       and p.role::text = 'b2c_user'
+  ), 0)
+$$;
+revoke all on function hr_company_enrolled_count() from public;
+grant execute on function hr_company_enrolled_count() to authenticated;
+
 -- Close the door on everyone the list does not name. Deliberate, confirmed in
 -- the console, and reported as a count. Refused while the list is empty,
 -- because "approve nobody" would disconnect the entire company.

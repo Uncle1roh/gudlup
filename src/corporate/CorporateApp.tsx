@@ -35,7 +35,7 @@ import { CompanyTherapists } from './CompanyTherapists'
 import { Employees } from './Employees'
 import { Settings } from './Settings'
 import { buildAggregates, useCorporateState, FALLBACK_TENANT, tenantFromCode, tenantFromConvention, type Tenant } from './data'
-import { cellValue, PERIODS, type PeriodId, type ReportRow } from './metrics'
+import { PERIODS, type PeriodId, type ReportRow } from './metrics'
 import { BrandLogo } from '../components/Brand'
 import { useLegal } from '../legal/LegalContext'
 import { HelpNowButton } from '../legal/HelpNow'
@@ -189,8 +189,23 @@ function Dashboard({ tenant }: { tenant: Tenant }) {
   useEffect(() => { void dp.hrGetAddon().then(setAddon).catch(() => setAddon(null)) }, [dp])
   const nav_ = addon ? [...NAV.slice(0, -1), ...ADDON_NAV, ...NAV.slice(-1)] : NAV
 
+  /* THE ONE REAL NUMBER on this dashboard: how many employee accounts carry
+     the code. Everything the panel used to show was computed from the
+     licence count and a hash of the company id, so a company with two
+     people enrolled opened a dashboard about seventy-six (`data.ts`,
+     `buildAggregates`). Undefined while the call is in flight and null when
+     it could not be read — both arrive as "not counted", never as zero. */
+  const [enrolled, setEnrolled] = useState<number | null>(null)
+  useEffect(() => {
+    let alive = true
+    void dp.countCompanyEnrolled(tenant.code)
+      .then((n) => { if (alive) setEnrolled(n) })
+      .catch(() => { if (alive) setEnrolled(null) })
+    return () => { alive = false }
+  }, [dp, tenant.code])
+
   // locale: month labels and the renewal date are formatted inside
-  const agg = useMemo(() => buildAggregates(state), [state, locale])
+  const agg = useMemo(() => buildAggregates(state, { enrolled }), [state, enrolled, locale])
   const unread = state.reports.filter((r) => !r.viewed).length
 
   /* In a demo this is the company's own HR admin, not the salesperson
@@ -363,7 +378,7 @@ function Dashboard({ tenant }: { tenant: Tenant }) {
         {nav === 'addon_benefits' && addon && <AddonBenefits addon={addon} />}
         {nav === 'plan' && addon && <AddonPlan addon={addon} />}
         {nav === 'settings' && (
-          <Settings state={state} registered={cellValue(agg.kpis.registered) ?? 0} update={update} />
+          <Settings state={state} registered={agg.kpis.enrolled} update={update} />
         )}
       </main>
     </div>

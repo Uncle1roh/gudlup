@@ -40,7 +40,8 @@ const SIZES = ['1–50', '51–200', '201–500', '501–1000', '1001–5000', '
 
 interface SettingsProps {
   state: CorporateState
-  registered: number
+  /** Seats in use, or null when it could not be counted. */
+  registered: number | null
   update: (fn: (s: CorporateState) => CorporateState) => void
 }
 
@@ -328,7 +329,7 @@ function countryName(value: string, locale: string): string {
 
 /* ------------------------------------------------------------- privacy --- */
 
-function Privacy({ state, registered }: { state: CorporateState; registered: number }) {
+function Privacy({ state, registered }: { state: CorporateState; registered: number | null }) {
   const { t } = useI18n()
   return (
     <>
@@ -343,9 +344,17 @@ function Privacy({ state, registered }: { state: CorporateState; registered: num
 
       <section className="c-card">
         <header className="c-card__head"><h2>{t('Consent overview')}</h2></header>
-        <div className="c-kpi__value">
-          {t('{n} of {r} employees ({p}%)', { n: state.consented, r: registered, p: pct(state.consented, registered) })}
-        </div>
+        {/* This said "67 of 76 employees (88%)" on every company's panel,
+            both halves computed from the licence count. There is no
+            aggregate of the per-person opt-in yet, so the honest answer is
+            that there is nothing to report. */}
+        {registered == null || state.consented === 0 ? (
+          <div className="c-kpi__none">{t('Not enough data')}</div>
+        ) : (
+          <div className="c-kpi__value">
+            {t('{n} of {r} employees ({p}%)', { n: state.consented, r: registered, p: pct(state.consented, registered) })}
+          </div>
+        )}
         <p className="c-small">
           {t('opted into anonymous data sharing — affects wellbeing metric completeness.')}
         </p>

@@ -76,9 +76,16 @@ export function Management({ state, agg, update }: ManagementProps) {
 function UsersTab({ state, agg }: { state: CorporateState; agg: Aggregates }) {
   const { t } = useI18n()
   const k = agg.kpis
-  const registered = cellValue(k.registered) ?? 0
-  const active = cellValue(k.active7) ?? 0
-  const inactive = Math.max(0, registered - active - 20)
+  /* Seats in use: the contractual count, outside the privacy floor
+     (`enrolled` in metrics.ts). The behavioural figures beside it keep the
+     floor and arrive as null when there is nothing publishable. */
+  const registered = k.enrolled
+  const active = cellValue(k.active7)
+  /* "Inactive (30+ days)" was `registered - active - 20` — a subtraction
+     with a hard-coded 20 in it, which is not a measurement of anything. It
+     needs a real aggregate of last-session dates; until there is one it is
+     withheld like the rest. */
+  const inactive = registered == null || active == null ? null : Math.max(0, registered - active)
   const days = daysUntil(state.conventionEnd)
 
   return (
@@ -87,12 +94,12 @@ function UsersTab({ state, agg }: { state: CorporateState; agg: Aggregates }) {
 
       <div className="c-grid4">
         <Count label={t('Registered')} value={registered} sub={t('of {n} licenses', { n: state.licences })} />
-        <Count label={t('Active (7-day)')} value={active} sub={t('{n}% of registered', { n: pct(active, registered) })} />
-        <Count label={t('Inactive (30+ days)')} value={inactive} sub={t('{n}% of registered', { n: pct(inactive, registered) })} />
+        <Count label={t('Active (7-day)')} value={active} sub={t('{n}% of registered', { n: pct(active ?? 0, registered ?? 0) })} />
+        <Count label={t('Inactive (30+ days)')} value={inactive} sub={t('{n}% of registered', { n: pct(inactive ?? 0, registered ?? 0) })} />
         <Count
           label={t('Aggregate consent')}
-          value={state.consented}
-          sub={t('{n}% opted in to sharing', { n: pct(state.consented, registered) })}
+          value={agg.hasUsageData ? state.consented : null}
+          sub={t('{n}% opted in to sharing', { n: pct(state.consented, registered ?? 0) })}
         />
       </div>
 
@@ -120,13 +127,19 @@ function UsersTab({ state, agg }: { state: CorporateState; agg: Aggregates }) {
   )
 }
 
-function Count({ label, value, sub }: { label: string; value: number; sub: string }) {
-  const { locale } = useI18n()
+/* `value` may be null, and null is NOT zero. Every caller here used to write
+   `cellValue(...) ?? 0`, so a figure the privacy floor withheld — or one the
+   database could not be asked for — was printed as a confident 0: a company
+   with two people enrolled read "Used 0" on its own licences page. */
+function Count({ label, value, sub }: { label: string; value: number | null; sub: string }) {
+  const { t, locale } = useI18n()
   return (
     <article className="c-card c-metric">
       <div className="c-kpi__label">{label}</div>
-      <div className="c-kpi__value">{value.toLocaleString(locale)}</div>
-      <p className="c-small">{sub}</p>
+      {value == null
+        ? <div className="c-kpi__none">{t('Not enough data')}</div>
+        : <div className="c-kpi__value">{value.toLocaleString(locale)}</div>}
+      <p className="c-small">{value == null ? '' : sub}</p>
     </article>
   )
 }
@@ -194,8 +207,15 @@ function CodeTab({ state, agg, update }: ManagementProps) {
 
       <section className="c-card">
         <header className="c-card__head"><h2>{t('Usage')}</h2></header>
-        <p>{t('This code has been used by {n} employees', { n: registered })}</p>
-        <Sparkline values={agg.engagement.registrationSeries.map((p) => p.value)} />
+        {registered == null
+          ? <p>{t('How many people have used this code is not available yet.')}</p>
+          : <p>{t('This code has been used by {n} employees', { n: registered })}</p>}
+        {/* Nothing records WHEN an account was created against a company, so
+            there is no curve to draw; the line here was generated from a
+            hash of the company id. */}
+        {agg.engagement.registrationSeries.length > 0 && (
+          <Sparkline values={agg.engagement.registrationSeries.map((p) => p.value)} />
+        )}
       </section>
 
       {confirm && (
@@ -220,21 +240,24 @@ function CodeTab({ state, agg, update }: ManagementProps) {
 
 function LicensesTab({ state, agg }: { state: CorporateState; agg: Aggregates }) {
   const { t } = useI18n()
-  const used = cellValue(agg.kpis.registered) ?? 0
+  /* The contractual count. This page is what the company is invoiced
+     against, so it is the one place a withheld figure is least acceptable —
+     and it was printing 0 for a company that had people on it. */
+  const used = agg.kpis.enrolled
   const total = state.licences
-  const available = Math.max(0, total - used)
-  const high = utilisationHigh(used, total)
+  const available = used == null ? null : Math.max(0, total - used)
+  const high = used != null && utilisationHigh(used, total)
 
   return (
     <>
       <div className="c-grid3">
         <Count label={t('Total')} value={total} sub="" />
-        <Count label={t('Used')} value={used} sub={t('{n}%', { n: pct(used, total) })} />
+        <Count label={t('Used')} value={used} sub={t('{n}%', { n: pct(used ?? 0, total) })} />
         <Count label={t('Available')} value={available} sub="" />
       </div>
 
       <section className="c-card">
-        <div className="c-usebar" aria-hidden="true"><span style={{ width: `${pct(used, total)}%` }} /></div>
+        <div className="c-usebar" aria-hidden="true"><span style={{ width: `${pct(used ?? 0, total)}%` }} /></div>
         {high && (
           <>
             <p className="c-alertbox">

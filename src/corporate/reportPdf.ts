@@ -21,7 +21,7 @@
 
 import { fmtDate as localeDate } from '../i18n'
 import { PdfDoc } from '../lib/pdf'
-import { cellValue, movement, pct, type CorporateState } from './metrics'
+import { cellValue, movement, pct, MIN_CELL, type CorporateState } from './metrics'
 import type { Aggregates } from './data'
 import { conventionLabel } from '../data/convention'
 
@@ -77,7 +77,9 @@ export function buildCorporateReportPdf({ state, agg, name, periodFrom, periodTo
   })
 
   const k = agg.kpis
-  const registered = cellValue(k.registered)
+  /* Seats in use: the contractual count, outside the privacy floor
+     (`enrolled` in metrics.ts). The behavioural figures below keep it. */
+  const registered = k.enrolled
 
   /* ------------------------------------------------------------- cover -- */
   doc.heading(name, 20)
@@ -90,7 +92,8 @@ export function buildCorporateReportPdf({ state, agg, name, periodFrom, periodTo
   doc.space(6)
   doc.note(
     'All figures in this report are anonymized and aggregated. No individual employee data is ' +
-      'included, and any metric computed from fewer than 5 responses is withheld rather than shown.',
+      `included, and any metric computed from fewer than ${MIN_CELL} responses is withheld rather ` +
+      'than shown.',
   )
 
   doc.section('Programme')
@@ -99,7 +102,9 @@ export function buildCorporateReportPdf({ state, agg, name, periodFrom, periodTo
   doc.keyValue('Registered', registered == null ? 'Not enough data' : `${registered} of ${state.licences}`)
   doc.keyValue(
     'Consented to anonymous sharing',
-    registered == null ? '—' : `${state.consented} (${pct(state.consented, registered)}%)`,
+    registered == null || state.consented === 0
+      ? 'Not enough data'
+      : `${state.consented} (${pct(state.consented, registered)}%)`,
   )
 
   /* ---------------------------------------------------------- adoption -- */
@@ -164,7 +169,7 @@ export function buildCorporateReportPdf({ state, agg, name, periodFrom, periodTo
         ],
         // A pathway below the threshold is named but its share withheld — the
         // pathway existing is not private; how few people chose it is.
-        agg.engagement.pathways.map((p) => [p.name, p.n < 5 ? 'Not enough data' : `${p.pct}%`]),
+        agg.engagement.pathways.map((p) => [p.name, p.n < MIN_CELL ? 'Not enough data' : `${p.pct}%`]),
       )
     }
   }
@@ -218,7 +223,7 @@ export function buildCorporateReportPdf({ state, agg, name, periodFrom, periodTo
   if (include('Mood overview')) {
     doc.section('Mood overview')
     const mood = agg.wellbeing.moodCurrent
-    if (!mood || agg.wellbeing.moodRespondents < 5) {
+    if (!mood || agg.wellbeing.moodRespondents < MIN_CELL) {
       doc.paragraph(NOT_ENOUGH, 9.5, 0.45)
     } else {
       doc.table(

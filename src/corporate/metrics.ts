@@ -148,6 +148,25 @@ export interface SeriesPoint {
 
 export interface KpiSet {
   registered: Cell
+  /**
+   * Seats in use: how many employee accounts carry the company's code.
+   *
+   * A plain number, NOT a `Cell`, because it is a CONTRACTUAL figure and not
+   * a reading about anybody. The k-anonymity floor exists so a sponsor
+   * cannot infer how an individual feels or what they did from a small
+   * cohort (D-08, SPN-02); it was never meant to hide how many licences are
+   * in use, which is what the company is invoiced for and what the
+   * commercial console already shows for the same row.
+   *
+   * It is separate from `registered` because that one went through
+   * `cellValue()` and every reader then wrote `?? 0` — so a company with two
+   * people enrolled was told, on its licences page, that it had ZERO. A
+   * withheld figure and a zero are not the same statement, and printing one
+   * as the other is worse than printing neither.
+   *
+   * `null` means it could not be counted. That is shown as unknown.
+   */
+  enrolled: number | null
   licences: number
   registeredDelta: number
   active7: Cell
