@@ -428,6 +428,23 @@
 .su-dark .pre-session__len { color: var(--su-accent-2, #a7e8d0); }
 .pre-session__list { list-style: none; display: flex; flex-direction: column; gap: 6px; color: var(--slate); font-size: 16px; }
 
+/* "Check my headphones" — the way back to the check now that it is not in
+   front of every session (owner, 2025-11-30). Quiet, because it is for the
+   minority who have just swapped headphones, and the session is what this
+   screen is for.
+
+   Same contrast lesson as `.pre-session__len` above it: this type sits on
+   the protocol's own darkened cover, where `--slate` is not there. The
+   light end of the accent is what reads on a dark picture. */
+.pre-session__recheck {
+  min-height: 0;
+  padding: 2px 10px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.su-dark .pre-session__recheck { color: var(--su-accent-2, #a7e8d0); }
+
 /* PLY-2 plus the comfort line, printed as one paragraph above the button
    (analysts, 2026-11-22). It sits in `.screen__footer`, which is the
    bottom-anchored stack, so it is the last thing read before the thumb

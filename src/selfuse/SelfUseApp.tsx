@@ -45,6 +45,7 @@ import { previewing, PREVIEW_USER_ID } from '../admin/preview'
 import { demoProfile } from '../demo/world'
 import { demoFixturesOn } from '../app/environment'
 import { resolveCompanyCode, conventionFromRow, hasProfessionalSupport, isDemoTenantCode, type Convention } from '../data/convention'
+import { UNKNOWN_OUTPUTS, fingerprintOutputs, needsStereoCheck, onOutputsChanged } from '../lib/audioOutputs'
 import { LiveCatalogProvider, useCatalog, useSetListener, findPathway } from '../data/liveCatalog'
 import { weekCount, SELF_USE_SESSIONS, type PathwayId } from '../data/selfuse'
 import { useAssessments, vasRecord, SELF_USE_PATIENT_ID } from '../data/assessmentStore'
@@ -306,6 +307,42 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
     return () => { alive = false }
   }, [dp, registered, state.companyCode])
   const convention = registered ?? fromRow
+
+  /* ---- THE HEADPHONES, and whether they are still the same ones -------
+
+     The check ran before every session, which is three taps in front of
+     every session, and the PO who walked the app through asked whether that
+     is a good experience. It runs once per device now (owner, 2025-11-30).
+
+     What the every-session rule was protecting is real, though — "the
+     headphones are not the same headphones" — so the two signals that
+     say the output moved are watched here, on the device where the fact
+     lives. The event catches a swap WHILE the app is open; the fingerprint
+     catches one made while it was closed. Neither is reliable everywhere
+     (Safari lists no audio outputs at all), which is why the pre-session
+     card also offers the check by hand. See `lib/audioOutputs.ts`. */
+  const [outputs, setOutputs] = useState<string>(UNKNOWN_OUTPUTS)
+  useEffect(() => {
+    let alive = true
+    const read = () => { void fingerprintOutputs().then((f) => { if (alive) setOutputs(f) }) }
+    read()
+    const off = onOutputsChanged(() => {
+      /* Stamped, not acted on: the person may be mid-session, and the next
+         one is when the check is due. */
+      update((st) => ({ ...st, stereoOutputsMovedAt: Date.now() }))
+      read()
+    })
+    return () => { alive = false; off() }
+  }, [update])
+
+  const stereoNeeded = needsStereoCheck(
+    {
+      checkedAt: state.stereoCheckedAt,
+      outputs: state.stereoOutputs,
+      outputsMovedAt: state.stereoOutputsMovedAt,
+    },
+    outputs,
+  )
 
   const hasCompany = Boolean(state.companyCode)
 
@@ -622,11 +659,24 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
           addressedAs={state.addressedAs ?? 'm'}
           contextLine={context}
           demoSeconds={demoSeconds}
-          /* EVERY session runs the check now (POs, 2026-11-03) — SES-2 in
-             `selfuse/Session.tsx` says why it stopped being a first-run-only
-             screen. `stereoCheckedAt` survives as the record of the last time
-             it passed; nothing gates on it any more. */
-          onStereoChecked={(passed) => { if (passed) update((s) => ({ ...s, stereoCheckedAt: Date.now() })) }}
+          /* ONCE PER DEVICE, and again when the output changes (owner,
+             2025-11-30). It ran before every session from 2026-11-03, for
+             the reason SES-2 in `selfuse/Session.tsx` gives; that reason is
+             now served by watching the outputs instead of by asking the
+             person every time. A pass records WHAT it passed with, so the
+             next session can tell whether it is still the same pair. */
+          stereoNeeded={stereoNeeded}
+          onStereoChecked={(passed) => {
+            if (!passed) return
+            update((st) => ({
+              ...st,
+              stereoCheckedAt: Date.now(),
+              stereoOutputs: outputs,
+              /* The move has been accounted for: clearing it is what stops
+                 the check running for ever after one unplugged cable. */
+              stereoOutputsMovedAt: null,
+            }))
+          }}
           onCancel={() => setLaunch(null)}
           onNeedSupport={() => { setLaunch(null); setOverlay({ kind: 'safety3' }) }}
           /* PLY-4: the end of every self-guided session links to a

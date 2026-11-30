@@ -250,6 +250,15 @@ let companyMembers: MemberRow[] = restored<MemberRow[] | null>('members', null) 
   { companyId: 'AURORA-2026-Z5', email: 'bruno.sa@aurora.co', name: 'Bruno Sá', employeeRef: 'AUR-0318', enabled: true, addedAt: nowMs - 60 * DAY, addedBy: 'camila@aurora.co' },
   { companyId: 'AURORA-2026-Z5', email: 'lucia.pereira@aurora.co', name: 'Lúcia Pereira', employeeRef: 'AUR-0402', enabled: true, addedAt: nowMs - 41 * DAY, addedBy: 'camila@aurora.co' },
   { companyId: 'AURORA-2026-Z5', email: 'tiago.nunes@aurora.co', name: 'Tiago Nunes', employeeRef: 'AUR-0109', enabled: false, addedAt: nowMs - 88 * DAY, addedBy: 'camila@aurora.co', disabledAt: nowMs - 9 * DAY },
+  /* THE DEMO TENANT'S OWN LIST, so the closed door can be walked through.
+     An employee account now needs a company code AND an address that
+     company approved (`auth/signupPolicy.ts`, supabase/48) — a company
+     with an empty list enrols nobody, by design. Without these rows the
+     mock layer refused every sign-up, including the commercial demo and a
+     developer opening the app on their own machine, and the gate would
+     have looked like a bug rather than the feature it is. */
+  { companyId: 'DEMO-2026-GL', email: 'demo@goodloop.app', name: 'Demo', enabled: true, addedAt: nowMs - 30 * DAY, addedBy: 'rh@goodloop.app' },
+  { companyId: 'DEMO-2026-GL', email: 'maria@goodloop.app', name: 'Maria', enabled: true, addedAt: nowMs - 30 * DAY, addedBy: 'rh@goodloop.app' },
 ]
 
 /** Accounts holding a company code that the approved list does not name —

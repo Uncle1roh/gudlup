@@ -11,12 +11,13 @@ import { rememberIntended, takeIntended } from './intended'
 import { authErrorKey } from './authError'
 import { previewing, clearPreview } from '../admin/preview'
 import { BrandLogo } from '../components/Brand'
-import { useDataProvider } from '../data/provider'
+import { useDataProvider, type CompanyEmailStatus } from '../data/provider'
 import { isValidPromoCode, normalizePromoCode } from '../data/promo'
 import { useLegal } from '../legal/LegalContext'
 import { HelpNowButton } from '../legal/HelpNow'
 import { LanguagePicker } from '../components/LanguagePicker'
 import { SUPPORTED_COUNTRIES, OTHER_COUNTRIES, marketForCountry } from '../legal/market'
+import { companyCodeRequired, rosterAllows } from './signupPolicy'
 import { navigate, noteArrival, publicStage, R_LOGIN } from '../components/ambient/stage'
 
 /** Every field that can be missing, in the order the eye meets them — which
@@ -220,11 +221,24 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
         /* Asked again at submit for the same reason the promo code is: the
            live check is a courtesy, and an address the company has not
            approved must be refused BEFORE the account exists. The database
-           refuses it too — this is what turns that refusal into a sentence. */
-        const status = await dp.checkCompanyEmail(normalizeCode(companyCode), email.trim()).catch(() => 'no-roster' as const)
-        if (status === 'denied') {
-          setRosterOk(false)
-          throw new Error(t('This company only accepts addresses it has approved, and {email} is not one of them. Ask your HR contact to add it — or leave the code out and create your account on your own.', { email: email.trim() }))
+           refuses it too — this is what turns that refusal into a sentence.
+
+           A FAILED CHECK IS NOT A PASS. It used to fall back to
+           'no-roster', which under the pilot rule would be the one answer
+           that lets an unapproved address through on a network hiccup; the
+           refusal now names the failure instead of guessing. */
+        const status = await dp.checkCompanyEmail(normalizeCode(companyCode), email.trim())
+          .catch(() => null)
+        if (status === null) {
+          throw new Error(t('We could not check your address with your company just now. Try again in a moment.'))
+        }
+        setRoster(status)
+        if (!rosterAllows(status)) {
+          throw new Error(
+            status === 'no-roster'
+              ? t('This company has not opened its list of addresses yet, so nobody can register with its code. Ask your HR contact to add you to it.')
+              : t('This company only accepts addresses it has approved, and {email} is not one of them. Ask your HR contact to add it.', { email: email.trim() }),
+          )
         }
       }
       if (signup) {
@@ -333,22 +347,28 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
    * with no list answers 'no-roster', which is the behaviour every tenant
    * had before lists existed: the code alone.
    */
-  const [rosterOk, setRosterOk] = useState<boolean | null>(null)
+  /* The WHOLE answer, not a boolean. It used to be flattened to
+     `s !== 'denied'`, which merged two different situations: an address the
+     company refuses, and a company that has approved NOBODY. Under the
+     pilot rule those need different sentences, because only one of them is
+     the person's own doing (`auth/signupPolicy.ts`). */
+  const [roster, setRoster] = useState<CompanyEmailStatus | null>(null)
   useEffect(() => {
     const code = normalizeCode(companyCode)
     const addr = email.trim().toLowerCase()
     if (!signup || asCompany || !code || !looksLikeCompanyCode(code) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
-      setRosterOk(null)
+      setRoster(null)
       return
     }
     let alive = true
     const id = window.setTimeout(() => {
       dp.checkCompanyEmail(code, addr)
-        .then((s) => { if (alive) setRosterOk(s !== 'denied') })
-        .catch(() => { if (alive) setRosterOk(null) })
+        .then((st) => { if (alive) setRoster(st) })
+        .catch(() => { if (alive) setRoster(null) })
     }, 400)
     return () => { alive = false; window.clearTimeout(id) }
   }, [companyCode, email, signup, asCompany, dp])
+  const rosterOk = roster === null ? null : rosterAllows(roster)
 
   /**
    * WHAT THE CODE OPENS, asked of the database.
@@ -435,9 +455,21 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
        before anything else about the code: the plan it opens is irrelevant
        while the door is shut. */
     if (rosterOk === false) {
+      /* Two refusals, and only one of them is about this address. A company
+         that has approved NOBODY cannot be fixed by the person reading
+         this, so the sentence does not ask them to check their own
+         spelling. */
+      if (roster === 'no-roster') {
+        return {
+          ok: false,
+          text: t('This company has not opened its list of addresses yet, so nobody can register with its code. Ask your HR contact to add you to it.'),
+        }
+      }
       return {
         ok: false,
-        text: t('This company only accepts addresses it has approved, and {email} is not one of them. Ask your HR contact to add it — or leave the code out and create your account on your own.', { email: email.trim() }),
+        text: companyCodeRequired()
+          ? t('This company only accepts addresses it has approved, and {email} is not one of them. Ask your HR contact to add it.', { email: email.trim() })
+          : t('This company only accepts addresses it has approved, and {email} is not one of them. Ask your HR contact to add it — or leave the code out and create your account on your own.', { email: email.trim() }),
       }
     }
     if (found) return { ok: true, text: `${found.companyName} · ${t(conventionLabel(found.type))}` }
@@ -450,10 +482,20 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
     if (codeCo === undefined) return null
     if (codeCo && codeCo.active) return { ok: true, text: codeCo.name }
     if (codeCo && !codeCo.active) {
-      return { ok: false, text: t('{company} is paused on goodloop right now. Ask your HR contact, or create your account without the code and add it later.', { company: codeCo.name }) }
+      return {
+        ok: false,
+        text: companyCodeRequired()
+          ? t('{company} is paused on goodloop right now, so its code does not open an account. Ask your HR contact.', { company: codeCo.name })
+          : t('{company} is paused on goodloop right now. Ask your HR contact, or create your account without the code and add it later.', { company: codeCo.name }),
+      }
     }
-    return { ok: false, text: t('We do not know this code yet. You can create your account without it and add it later.') }
-  }, [companyCode, email, rosterOk, codeCo, t])
+    return {
+      ok: false,
+      text: companyCodeRequired()
+        ? t('We do not know this code. Check it with whoever gave it to you — an account needs a company code that works.')
+        : t('We do not know this code yet. You can create your account without it and add it later.'),
+    }
+  }, [companyCode, email, roster, rosterOk, codeCo, t])
 
   /* ---- what is missing, and where ----------------------------------------
 
@@ -508,6 +550,16 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
       else if (!looksLikeCompanyCode(companyCode)) problems.companyCode = t('A company code looks like ACME-2026-K7. Check it with whoever gave it to you.')
     } else {
       if (!name.trim()) problems.name = t('Enter your name.')
+      /* THE COMPANY CODE, required for the pilot. An employee account is
+         created against a company and an address that company approved;
+         there is no individual account to fall back to
+         (`auth/signupPolicy.ts`). Both halves are checked in the database
+         as well (supabase/48) — this is the half that can explain
+         itself before the account exists. */
+      if (companyCodeRequired()) {
+        if (!companyCode.trim()) problems.companyCode = t('Enter the company code your employer gave you.')
+        else if (!looksLikeCompanyCode(companyCode)) problems.companyCode = t('A company code looks like ACME-2026-K7. Check it with whoever gave it to you.')
+      }
       // a listener account must say which recording it hears
       if (!addressedAs) problems.addressedAs = t('Choose how the audio should address you.')
     }
@@ -731,7 +783,13 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
                 <button type="button" className={`auth__kindbtn${kind === 'b2c_user' ? ' is-on' : ''}`}
                   aria-pressed={kind === 'b2c_user'} onClick={() => chooseKind('b2c_user')}>
                   <b>{t('For me')}</b>
-                  <small>{t('Sessions to listen to on my own')}</small>
+                  {/* It says a code is needed, here, before the person has
+                      filled anything in. Picking this card and finding out
+                      three fields later is how somebody gives up on a form
+                      (`auth/signupPolicy.ts`). */}
+                  <small>{companyCodeRequired()
+                    ? t('Sessions to listen to on my own — needs my company code')
+                    : t('Sessions to listen to on my own')}</small>
                 </button>
                 <button type="button" className={`auth__kindbtn${kind === 'therapist' ? ' is-on' : ''}`}
                   aria-pressed={kind === 'therapist'} onClick={() => chooseKind('therapist')}>
@@ -791,14 +849,21 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
             {bad('name') && <p className="auth__bad" role="alert">{bad('name')}</p>}
             {/* The code field is on the demo door too. It is the only way to
                 hand a demo account a convention — and a demo of Professional
-                Support that cannot be switched on is not a demo of it. */}
-            {labelled(hero, t('Company code (from HR, optional)'), (
-              <input className="auth__input" type="text" placeholder={hero ? '' : t('Company code (from HR, optional)')}
-                autoCapitalize="characters" spellCheck={false}
+                Support that cannot be switched on is not a demo of it.
+
+                REQUIRED now, and labelled so: an employee account is created
+                against a company. It also needs a `ref`, which it never had
+                while it was optional — without one, pressing the button
+                with the field empty had nowhere to scroll to. */}
+            {labelled(hero, companyCodeRequired() ? t('Company code (from HR)') : t('Company code (from HR, optional)'), (
+              <input className="auth__input" type="text"
+                placeholder={hero ? '' : (companyCodeRequired() ? t('Company code (from HR)') : t('Company code (from HR, optional)'))}
+                autoCapitalize="characters" spellCheck={false} ref={hold('companyCode')}
                 value={companyCode} onChange={(e) => setCompanyCode(e.target.value)} />
             ))}
+            {bad('companyCode') && <p className="auth__bad" role="alert">{bad('companyCode')}</p>}
             {codeCheck && (
-              <p className={`auth__code${codeCheck.ok ? ' is-ok' : ''}`}>{codeCheck.text}</p>
+              <p className={`auth__code${codeCheck.ok ? ' is-ok' : ''}`} role={codeCheck.ok ? undefined : 'alert'}>{codeCheck.text}</p>
             )}
 
             {/* The guided voice speaks TO the listener, and Italian and

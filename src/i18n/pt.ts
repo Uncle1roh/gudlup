@@ -807,6 +807,9 @@ export const PT: Record<string, string> = {
   'Find a quiet place.': 'Procure um lugar tranquilo.',
   'Put on your headphones.': 'Coloque os fones de ouvido.',
   'Get comfortable.': 'Fique confortável.',
+  /* o teste de fones não fica mais antes de cada sessão: este é o jeito
+     de chamá-lo de volta depois de trocar de fones (lib/audioOutputs.ts) */
+  'Check my headphones': 'Conferir meus fones',
   'Headphones recommended': 'Fones de ouvido recomendados',
   'Begin Session': 'Começar a sessão',
   'Put your headphones on. We will play a short tone in one ear.':
@@ -1021,6 +1024,27 @@ export const PT: Record<string, string> = {
     'Esta empresa só aceita os endereços que aprovou, e {email} não é um deles. Peça ao RH para incluí-lo — ou deixe o código em branco e crie sua conta por conta própria.',
   'This company only accepts addresses it has approved, and this one is not among them. Ask your HR contact to add it, or create your account without the code.':
     'Esta empresa só aceita os endereços que aprovou, e este não está entre eles. Peça ao RH para incluí-lo, ou crie sua conta sem o código.',
+  /* ---- a porta fechada: uma conta de funcionário pertence a uma empresa
+     e a um endereço que essa empresa aprovou (auth/signupPolicy.ts,
+     supabase/48) ---- */
+  'Company code (from HR)': 'Código da empresa (do RH)',
+  'Sessions to listen to on my own — needs my company code':
+    'Sessões para ouvir por conta própria — precisa do código da minha empresa',
+  'Enter the company code your employer gave you.': 'Informe o código da empresa que a sua empresa lhe deu.',
+  'This company has not opened its list of addresses yet, so nobody can register with its code. Ask your HR contact to add you to it.':
+    'Esta empresa ainda não abriu a sua lista de endereços, então ninguém consegue se cadastrar com o código dela. Peça ao seu contato de RH para incluir você.',
+  'This company only accepts addresses it has approved, and {email} is not one of them. Ask your HR contact to add it.':
+    'Esta empresa só aceita os endereços que aprovou, e {email} não é um deles. Peça ao RH para incluí-lo.',
+  'This company only accepts addresses it has approved, and this one is not among them. Ask your HR contact to add it.':
+    'Esta empresa só aceita os endereços que aprovou, e este não está entre eles. Peça ao RH para incluí-lo.',
+  '{company} is paused on goodloop right now, so its code does not open an account. Ask your HR contact.':
+    'A {company} está pausada na goodloop neste momento, então o código dela não abre nenhuma conta. Fale com o seu contato de RH.',
+  'We do not know this code. Check it with whoever gave it to you — an account needs a company code that works.':
+    'Não conhecemos este código. Confira com quem o deu a você: para criar uma conta é preciso um código de empresa válido.',
+  'We could not check your address with your company just now. Try again in a moment.':
+    'Não conseguimos verificar o seu endereço com a sua empresa agora. Tente daqui a pouco.',
+  'An account needs the company code your employer gave you. Ask your HR contact for it.':
+    'Para criar uma conta é preciso o código da empresa que a sua empresa lhe deu. Peça ao seu contato de RH.',
   'Promo code (optional)': 'Código promocional (opcional)',
   'Checking the code…': 'Verificando o código…',
   'Promo code accepted — {pct}% off.': 'Código válido — {pct}% de desconto.',

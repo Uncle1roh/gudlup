@@ -94,6 +94,18 @@ interface SessionFlowProps {
       "continue anyway" after a wrong ear — the session still starts, but the
       check is not retired. */
   onStereoChecked: (passed: boolean) => void
+  /**
+   * Whether the headphone check has to run before this session.
+   *
+   * It ran before EVERY session (POs, 2026-11-03), and the PO who walked
+   * the app through said what that costs: three taps in front of every
+   * single session. It runs once per device now (owner, 2025-11-30) and
+   * again the moment the output changes, which is what the every-session
+   * rule was protecting ("the headphones are not the same headphones").
+   * The app decides, because the fact lives on the device
+   * (`lib/audioOutputs.ts`); this screen only obeys.
+   */
+  stereoNeeded: boolean
   onDone: (o: SessionOutcome) => void
   onCancel: () => void
   /** "Need support" — hands control to the Safety Gateway Level 3. */
@@ -190,10 +202,18 @@ export function SessionFlow(props: SessionFlowProps) {
      count between renders and take the whole screen down with it. */
   if (!playerOn) return <FeatureOff area="player" onBack={onCancel} />
 
+  /* Asked for by hand from the pre-session card, whatever the device
+     says. Detection cannot be perfect — a browser that does not fire
+     `devicechange` and will not list its outputs leaves nothing to compare
+     — so somebody who has just changed headphones can always say so. */
+  const [checkAgain, setCheckAgain] = useState(false)
+
   function begin(pre: MoodPoint | null) {
     moodPre.current = pre
     startedAt.current = Date.now()
-    setStage('stereo')
+    /* Straight to the audio when the check is not due. One button between
+       the person and the session instead of two and two taps. */
+    setStage(props.stereoNeeded || checkAgain ? 'stereo' : 'play')
   }
 
   if (stage === 'pre') {
@@ -203,6 +223,9 @@ export function SessionFlow(props: SessionFlowProps) {
         duration={duration}
         onBegin={begin}
         onCancel={onCancel}
+        /* Absent while the check is about to run anyway: offering to do a
+           thing that is already happening is noise. */
+        onCheckHeadphones={props.stereoNeeded || checkAgain ? undefined : () => setCheckAgain(true)}
       />
     )
   }
@@ -266,11 +289,14 @@ function PreSession({
   duration,
   onBegin,
   onCancel,
+  onCheckHeadphones,
 }: {
   session: ResolvedSession
   duration: Duration
   onBegin: (pre: MoodPoint | null) => void
   onCancel: () => void
+  /** Absent when the check is about to run anyway. */
+  onCheckHeadphones?: () => void
 }) {
   const { t } = useI18n()
   const { m } = useLegal()
@@ -292,6 +318,15 @@ function PreSession({
             <li>{t('Put on your headphones.')}</li>
           </ul>
           <p className="small muted"><Icon name="headphones" size={15} /> {t('Headphones recommended')}</p>
+          {/* The check is not in front of every session any more, so this is
+              how a person who has just swapped headphones gets it back. It
+              is also the honest answer to detection that cannot be perfect:
+              Safari does not list audio outputs at all. */}
+          {onCheckHeadphones && (
+            <button type="button" className="btn btn--quiet pre-session__recheck" onClick={onCheckHeadphones}>
+              {t('Check my headphones')}
+            </button>
+          )}
 
           {/* Said before it plays, not discovered during it. A protocol gets
               its second recording when it is made; until then this is the

@@ -176,8 +176,23 @@ export interface SelfUseState {
   glChecks: GlCheckEntry[]
   who5: Who5Entry[]
   moods: MoodEntry[]
-  /** First session done → the stereo check is not shown again. */
+  /**
+   * When the headphone check last PASSED on this device. Null = never.
+   *
+   * It ran before every session (POs, 2026-11-03) because "the headphones
+   * are not the same headphones". It runs once per device again (owner,
+   * 2025-11-30) because three taps before every session is what a person
+   * gives up on — and the two are reconciled by the fields below, which
+   * bring it back when the output really changes (`lib/audioOutputs.ts`).
+   */
   stereoCheckedAt: number | null
+  /** The audio outputs this device had when the check passed. A coarse
+      fingerprint, never a device name. 'unknown' = the browser would not
+      say, which never counts as a change. */
+  stereoOutputs: string | null
+  /** When an output last appeared or disappeared. Later than
+      `stereoCheckedAt` means the check runs again. */
+  stereoOutputsMovedAt: number | null
   /** Stamped the first time the three first-run cards are finished OR skipped.
       Null is what makes the shell show them; nothing sets it back, so they are
       a one-time thing. The same material stays in Profile afterwards. */
@@ -241,6 +256,8 @@ export function emptyState(): SelfUseState {
     who5: [],
     moods: [],
     stereoCheckedAt: null,
+    stereoOutputs: null,
+    stereoOutputsMovedAt: null,
     tutorialSeenAt: null,
     safetyShown: null,
     addressedAs: null,

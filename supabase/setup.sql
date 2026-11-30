@@ -10838,6 +10838,52 @@ create trigger profiles_company_roster_guard
   for each row execute function profiles_company_roster_guard();
 
 -- ---------------------------------------------------------------------------
+-- And for the pilot, an employee account must HAVE a company (script 48)
+--
+-- The guard above refuses an address a company has not approved. This one
+-- refuses an employee account with no company at all, and one whose company
+-- has approved nobody — "an email assigned by HR Admin and him/her having a
+-- company code at registration". INSERT only: every account that already
+-- exists keeps working.
+--
+-- Not for the HR admin (the employer's own staff, and the person who builds
+-- the list), not for a clinician (no company), not for admin or sales. Two
+-- escape hatches: a Good Loop admin provisioning deliberately, and a caller
+-- with no auth.uid() — the service role, which is what seeds a project.
+--
+-- To reopen individual sign-up, drop this trigger AND set OPEN_SELF_SIGNUP
+-- in src/auth/signupPolicy.ts. One without the other is a form that asks for
+-- something the database refuses, or the reverse.
+-- ---------------------------------------------------------------------------
+create or replace function profiles_require_company() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare
+  status text;
+begin
+  if coalesce(new.role::text, '') <> 'b2c_user' then return new; end if;
+  if auth.uid() is null then return new; end if;
+  if is_admin() then return new; end if;
+  if coalesce(trim(new.company_id), '') = '' then
+    raise exception 'an account needs the company code your employer gave you'
+      using errcode = 'P0001', hint = 'COMPANY_REQUIRED';
+  end if;
+  status := company_email_status(new.company_id, coalesce(new.email, ''));
+  if status = 'NO_ROSTER' then
+    raise exception 'this company has not opened its list of approved addresses'
+      using errcode = 'P0001', hint = 'COMPANY_NO_ROSTER';
+  end if;
+  if status <> 'OK' then
+    raise exception 'address is not approved for this company'
+      using errcode = 'P0001', hint = 'COMPANY_NOT_APPROVED';
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_require_company on profiles;
+create trigger profiles_require_company
+  before insert on profiles
+  for each row execute function profiles_require_company();
+
+-- ---------------------------------------------------------------------------
 -- What HR does with the list. Company comes from my_company_id(), never from
 -- the caller: an HR account cannot write another company's roster by asking.
 -- ---------------------------------------------------------------------------

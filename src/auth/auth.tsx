@@ -495,7 +495,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                database checks it again, and this is where that answer becomes
                a sentence rather than a constraint violation. */
             if ((pErr as { hint?: string }).hint === 'COMPANY_NOT_APPROVED')
-              throw new Error('This company only accepts addresses it has approved, and this one is not among them. Ask your HR contact to add it, or create your account without the code.')
+              throw new Error('This company only accepts addresses it has approved, and this one is not among them. Ask your HR contact to add it.')
+            /* The two halves of the pilot rule (supabase/48). An account
+               needs a company code and an address that company approved,
+               so neither refusal can offer to create one without a code:
+               there is no such account to create. */
+            if ((pErr as { hint?: string }).hint === 'COMPANY_REQUIRED')
+              throw new Error('An account needs the company code your employer gave you. Ask your HR contact for it.')
+            if ((pErr as { hint?: string }).hint === 'COMPANY_NO_ROSTER')
+              throw new Error('This company has not opened its list of addresses yet, so nobody can register with its code. Ask your HR contact to add you to it.')
             /* Anything else is a database answer, not a sentence: it can
                carry a table, a policy or a constraint name, and that reaches
                the person verbatim through `authErrorKey`. The detail goes to
