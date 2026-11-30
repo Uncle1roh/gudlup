@@ -95,6 +95,39 @@ export const PT_SALES: Record<string, string> = {
   'Copia il codice': 'Copiar o código',
   'Codice terapeuta': 'Código do terapeuta',
   'Copia l’invito': 'Copiar o convite',
+
+  /* ---- il contratto, e la riga che si può correggere (supabase/47) ---- */
+  'Contratto': 'Contrato',
+  'Self Use — solo la libreria audio': 'Self Use — somente a biblioteca de áudio',
+  'Self Use + Supporto professionale — anche sedute in video con un professionista':
+    'Self Use + Apoio profissional — também sessões em vídeo com um profissional',
+  'I dipendenti vedranno la scheda Terapia: prenotazione, piano del terapeuta, videochiamata. È anche la condizione perché l’azienda possa collegare i propri terapeuti.':
+    'Os funcionários verão a aba Terapia: agendamento, plano do terapeuta, videochamada. É também a condição para a empresa poder vincular os seus próprios terapeutas.',
+  'I dipendenti vedranno solo la libreria audio: la scheda Terapia non comparirà. Si può cambiare dopo, da Modifica.':
+    'Os funcionários verão apenas a biblioteca de áudio: a aba Terapia não vai aparecer. Dá para mudar depois, em Editar.',
+  'Supporto professionale': 'Apoio profissional',
+  'Modifica {name}': 'Editar {name}',
+  'Il codice {code} non si cambia: è quello a cui puntano gli account dei dipendenti e l’elenco degli indirizzi approvati. Un’azienda che ha bisogno di un codice nuovo lo rigenera dal proprio pannello.':
+    'O código {code} não muda: é para ele que apontam as contas dos funcionários e a lista de endereços aprovados. Uma empresa que precise de um código novo o regenera no próprio painel.',
+  'A chi mandare il codice. Cambiarla non toglie l’accesso a nessuno: i login esistono per conto loro.':
+    'Para quem enviar o código. Alterá-lo não tira o acesso de ninguém: os logins existem por conta própria.',
+  'Paese del contratto': 'País do contrato',
+  'Scegli il paese': 'Escolha o país',
+  'Decide i numeri di emergenza, il recesso, l’allegato dei Termini e l’autorità di controllo. L’azienda lo vede nel suo pannello e non può cambiarlo.':
+    'Define os números de emergência, o prazo de desistência, o anexo dos Termos e a autoridade de controle. A empresa vê no seu painel e não pode alterar.',
+  'Decide i numeri di emergenza, il recesso, l’allegato dei Termini e l’autorità di controllo.':
+    'Define os números de emergência, o prazo de desistência, o anexo dos Termos e a autoridade de controle.',
+  'Ci sono già {n} account su questa azienda: il numero non può scendere sotto.':
+    'Já existem {n} contas nesta empresa: o número não pode ficar abaixo disso.',
+  'Il numero di dipendenti coperti dal contratto. In uso adesso: {n}.':
+    'O número de funcionários cobertos pelo contrato. Em uso agora: {n}.',
+  'Togliendo il supporto professionale la scheda Terapia sparisce per i dipendenti. Chi ha già un terapeuta collegato lo mantiene: una terapia in corso non si interrompe da qui.':
+    'Retirando o apoio profissional, a aba Terapia desaparece para os funcionários. Quem já tem um terapeuta vinculado o mantém: uma terapia em andamento não se interrompe daqui.',
+  'Eliminare {name}?': 'Excluir {name}?',
+  'La riga e l’elenco degli indirizzi approvati vengono cancellati, e il codice {code} torna libero. Non si può annullare.':
+    'A linha e a lista de endereços aprovados são excluídas, e o código {code} volta a ficar livre. Não dá para desfazer.',
+  'Da fare solo per una riga creata per errore. Per un cliente vero si usa Sospendi: il contratto si ferma, la riga resta, e gli account dei dipendenti continuano a puntare a qualcosa che esiste.':
+    'Faça isso apenas para uma linha criada por engano. Para um cliente de verdade use Pausar: o contrato para, a linha fica, e as contas dos funcionários continuam apontando para algo que existe.',
   'Attenzione: il link dell’invito porterà a {url}, l’indirizzo su cui è aperta questa console. Non è un indirizzo pubblico: impostate VITE_PUBLIC_APP_URL sul deployment.':
     'Atenção: o link do convite vai levar a {url}, o endereço em que este console está aberto. Não é um endereço público: configure VITE_PUBLIC_APP_URL no deployment.',
   'Il codice della vostra azienda su goodloop è {code}.\n\n{url}\n\nAprite il link — il modulo si apre già compilato — e scegliete una password.\n\nSe il link non si apre, andate all’indirizzo qui sotto, scegliete «Crea un account» → «Per la mia azienda» e inserite il codice a mano; i dipendenti lo inseriscono alla registrazione.\n\n{plain}':

@@ -13,6 +13,7 @@ import type { SessionRecord } from '../types/domain'
 import type { Patient, Therapist, B2bSession } from '../b2b/data'
 import type { CatalogProtocol } from './catalog'
 import type { ExploreRail } from './rails'
+import type { ConventionType } from './convention'
 
 /** One therapist on a company's list. Nothing clinical, by construction. */
 export interface CompanyTherapist {
@@ -176,6 +177,25 @@ export interface DataProvider {
    * function and not a policy on the companies table.
    */
   lookupCompanyCode(code: string): Promise<{ name: string; active: boolean } | null>
+  /**
+   * WHICH CONTRACT the signed-in person's own company is on.
+   *
+   * The app has to know whether to offer the Therapy tab, and until now the
+   * answer came from the built-in registry and a build variable
+   * (`VITE_COMPANY_CONVENTIONS`) — so every company sold through the
+   * commercial console resolved to plain Self Use, for ever, and the only
+   * way to give a real customer professional support was to redeploy. The
+   * contract is on the company row now (supabase/47) and this is how an
+   * ordinary employee reads their own.
+   *
+   * No parameter: the company comes from the caller's own profile, so there
+   * is nothing to probe with. Deliberately NOT folded into
+   * `lookupCompanyCode`, which answers somebody with no account at all and
+   * must stay a name and a yes/no.
+   *
+   * Null when there is no company, or when it could not be read.
+   */
+  getMyConvention(): Promise<{ name: string; conventionType: ConventionType; seats: number; active: boolean } | null>
 
   // --- The company panel's own configuration ------------------------------
   //     What the COMPANY chooses: that the setup wizard is done, the crisis
@@ -321,6 +341,19 @@ export interface DataProvider {
   // --- Admin: companies (tenants) ---
   listCompanies(): Promise<Company[]>
   saveCompany(company: Company): Promise<void>
+  /**
+   * Remove a company row entirely. For a row created by mistake.
+   *
+   * REFUSED BY THE DATABASE when anybody's account still points at it
+   * (supabase/47): `profiles.company_id` is the code with no foreign key
+   * behind it, so the delete would otherwise succeed and leave every one of
+   * those people carrying a code that resolves to nothing — their account
+   * intact, their convention silently gone, and no screen anywhere to say
+   * why. Suspending is the answer for a live customer.
+   *
+   * Throws with the database's reason, which the console prints.
+   */
+  deleteCompany(id: string): Promise<void>
 
   // --- Admin: promo codes ---
   listPromoCodes(): Promise<PromoCode[]>

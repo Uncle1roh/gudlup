@@ -293,7 +293,15 @@ function mapPartnerProduct(r: any): PartnerProduct {
 }
 
 function mapCompany(r: any): Company {
-  return { id: r.id, name: r.name, contactEmail: r.contact_email ?? null, country: r.country ?? null, seats: r.seats ?? 0, activeUsers: r.active_users ?? 0, status: r.status === 'paused' ? 'paused' : 'active', createdAt: toMs(r.created_at) }
+  return {
+    id: r.id, name: r.name, contactEmail: r.contact_email ?? null, country: r.country ?? null,
+    seats: r.seats ?? 0, activeUsers: r.active_users ?? 0,
+    status: r.status === 'paused' ? 'paused' : 'active',
+    // which contract (supabase/47). A row written before the column
+    // arrives as plain Self Use, which is what it was already getting.
+    conventionType: r.convention_type === 'self-use-plus' ? 'self-use-plus' : 'self-use',
+    createdAt: toMs(r.created_at),
+  }
 }
 function mapAdminUser(r: any): AdminUser {
   return { id: r.id, name: r.name ?? '', email: r.email ?? '', role: (r.role as UserRole) ?? 'b2c_user', companyId: r.company_id ?? undefined, active: r.active !== false, createdAt: toMs(r.created_at) }
@@ -1333,6 +1341,21 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       if (!row || typeof row.name !== 'string') return null
       return { name: row.name, active: row.active !== false }
     },
+    async getMyConvention() {
+      /* The function is not there yet (supabase/47 not run): null, and the
+         caller falls back to the built-in registry — which is exactly the
+         behaviour it had before the column existed. */
+      const { data, error } = await sb.rpc('my_convention')
+      if (error) return null
+      const row = Array.isArray(data) ? data[0] : data
+      if (!row || typeof row.name !== 'string') return null
+      return {
+        name: row.name,
+        conventionType: row.convention_type === 'self-use-plus' ? 'self-use-plus' as const : 'self-use' as const,
+        seats: Number(row.seats) || 0,
+        active: row.active !== false,
+      }
+    },
     async listCompanies(): Promise<Company[]> {
       const { data, error } = await sb.from('companies').select('*').order('name')
       if (error) throw error
@@ -1357,8 +1380,26 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       }
       return rows
     },
+    async deleteCompany(id: string): Promise<void> {
+      /* `.select()` so the database says WHICH row it removed. Without it a
+         delete that row-level security filtered down to nothing comes back
+         with no error at all, and the company is still there — the same
+         trap `deleteProtocol` documents. The before-delete trigger
+         (supabase/47) is what refuses a company that still has people on
+         it; its message is what the console prints. */
+      const { data, error } = await sb.from('companies').delete().eq('id', id).select('id')
+      if (error) throw error
+      if (!data || data.length === 0) {
+        throw new Error('La riga non è stata cancellata: il database l’ha rifiutata o non esiste.')
+      }
+    },
     async saveCompany(c: Company): Promise<void> {
-      const row = { id: c.id, name: c.name, contact_email: c.contactEmail, country: c.country, seats: c.seats, active_users: c.activeUsers, status: c.status, created_at: toIso(c.createdAt) }
+      const row = {
+        id: c.id, name: c.name, contact_email: c.contactEmail, country: c.country,
+        seats: c.seats, active_users: c.activeUsers, status: c.status,
+        convention_type: c.conventionType === 'self-use-plus' ? 'self-use-plus' : 'self-use',
+        created_at: toIso(c.createdAt),
+      }
       const { error } = await sb.from('companies').upsert(row, { onConflict: 'id' })
       if (error) throw error
     },

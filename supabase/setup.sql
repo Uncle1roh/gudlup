@@ -51,8 +51,21 @@ create table if not exists companies (
   seats         int  not null default 0,
   active_users  int  not null default 0,
   status        text not null default 'active',   -- 'active' | 'paused'
+  -- WHICH CONTRACT (script 47): 'self-use' is the audio library alone,
+  -- 'self-use-plus' adds sessions with a licensed professional by video.
+  -- This is the switch that puts the Therapy tab in an employee's app. It
+  -- used to live in the built-in registry and in a build variable, so the
+  -- only way to give a real customer professional support was to redeploy,
+  -- and every company sold through the console was plain Self Use for ever.
+  convention_type text not null default 'self-use'
+    check (convention_type in ('self-use', 'self-use-plus')),
   created_at    timestamptz not null default now()
 );
+-- For a database created before script 47.
+alter table companies add column if not exists convention_type text not null default 'self-use';
+alter table companies drop constraint if exists companies_convention_known;
+alter table companies add constraint companies_convention_known
+  check (convention_type in ('self-use', 'self-use-plus'));
 -- …and on a database created before that column existed.
 alter table companies add column if not exists country text;
 alter table companies drop constraint if exists companies_country_supported;
@@ -10688,6 +10701,48 @@ create or replace function company_by_code(p_code text)
 $$;
 revoke all on function company_by_code(text) from public;
 grant execute on function company_by_code(text) to anon, authenticated;
+
+-- …and the signed-in person's answer about their OWN company: which contract
+-- it is on, so the app knows whether to offer the Therapy tab (script 47).
+--
+-- NO PARAMETER: the company comes from the caller's own profile, so there is
+-- nothing to probe with. An ordinary employee has no policy on `companies` —
+-- `companies_own_read` is HR only, because seats are commercial — and this is
+-- deliberately not folded into `company_by_code`, which answers `anon` and
+-- must stay a name and a yes/no.
+create or replace function my_convention()
+  returns table (name text, convention_type text, seats int, active boolean)
+  language sql stable security definer set search_path = public as $$
+  select c.name, c.convention_type, c.seats, c.status = 'active'
+    from companies c
+   where my_company_id() is not null and c.id = my_company_id()
+$$;
+revoke all on function my_convention() from public;
+grant execute on function my_convention() to authenticated;
+
+-- A company with anybody on it cannot be DELETED: `profiles.company_id` is
+-- the code with no foreign key behind it, so the delete would succeed and
+-- leave every one of those accounts carrying a code that resolves to
+-- nothing — no sponsor, no professional support, and nothing on screen to
+-- say why. Suspending is the answer for a live customer; deleting is for a
+-- row created five minutes ago with the wrong name (script 47).
+create or replace function companies_refuse_delete_when_in_use() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare
+  n int;
+begin
+  select count(*) into n from profiles p where p.company_id = old.id;
+  if n > 0 then
+    raise exception 'this company still has % account(s) on it — suspend it instead of deleting it', n
+      using errcode = 'P0001', hint = 'COMPANY_IN_USE';
+  end if;
+  delete from company_members m where m.company_id = old.id;
+  return old;
+end $$;
+drop trigger if exists companies_refuse_delete_when_in_use on companies;
+create trigger companies_refuse_delete_when_in_use
+  before delete on companies
+  for each row execute function companies_refuse_delete_when_in_use();
 
 create table if not exists company_members (
   company_id   text not null references companies(id) on delete cascade,

@@ -19,6 +19,8 @@ export const ROLE_LABEL: Record<UserRole, string> = {
 }
 
 /** A company the platform is deployed to (the corporate-wellbeing tenant). */
+import type { ConventionType } from '../data/convention'
+
 export interface Company {
   id: string
   name: string
@@ -42,7 +44,28 @@ export interface Company {
   /** Employees currently provisioned. */
   activeUsers: number
   status: 'active' | 'paused'
+  /**
+   * WHICH CONTRACT: the audio library alone, or the library plus sessions
+   * with a licensed professional by video.
+   *
+   * This is the switch that puts the Therapy tab in an employee's app. It
+   * used to live nowhere near the company: in the built-in registry in
+   * `data/convention.ts` and in a build variable, so the only way to give a
+   * real customer professional support was to edit an environment variable
+   * and redeploy — and every company sold through the console resolved to
+   * plain Self Use, for ever, whatever the contract said.
+   *
+   * Absent on a row written before supabase/47; read through
+   * `conventionOf()` so that absent means 'self-use', which is what those
+   * companies were already getting.
+   */
+  conventionType?: ConventionType
   createdAt: number
+}
+
+/** The contract a company is on. Absent = Self Use, the status quo. */
+export function conventionOf(c: Pick<Company, 'conventionType'> | null | undefined): ConventionType {
+  return c?.conventionType === 'self-use-plus' ? 'self-use-plus' : 'self-use'
 }
 
 export interface AdminUser {

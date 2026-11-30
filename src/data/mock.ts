@@ -826,6 +826,10 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
         if (u.email.toLowerCase() === addr && u.role === 'b2c_user' && u.companyId?.toUpperCase() === cid) u.companyId = undefined
       }
     },
+    /* The mock has no `companies` table of its own for a signed-in employee
+       to read; the demo's convention comes from the built-in registry, which
+       is where the caller looks first anyway. */
+    getMyConvention: async () => { await wait(); return null },
     countUnlistedMembers: async (companyId) => {
       await wait()
       const cid = (companyId ?? DEMO_COMPANY_ID).toUpperCase()
@@ -918,6 +922,23 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
       if (i >= 0) companies[i] = { ...company }
       else companies.push({ ...company })
       await wait()
+    },
+    /* The same rule the database enforces (supabase/47): a company anybody's
+       account points at cannot be deleted, because the delete would leave
+       those people carrying a code that resolves to nothing. Refusing here
+       too means a demo demonstrates the real behaviour. */
+    deleteCompany: async (id) => {
+      await wait()
+      const cid = id.trim().toUpperCase()
+      const onIt = adminUsers.filter((u) => u.companyId?.toUpperCase() === cid).length
+      if (onIt > 0) {
+        throw new Error(`Questa azienda ha ancora ${onIt} account collegati: sospendila invece di cancellarla.`)
+      }
+      const at = companies.findIndex((c) => c.id.toUpperCase() === cid)
+      if (at < 0) throw new Error('Azienda non trovata.')
+      companies.splice(at, 1)
+      companyMembers = companyMembers.filter((m) => m.companyId.toUpperCase() !== cid)
+      persist('members', companyMembers)
     },
 
     // --- Promo codes ---

@@ -44,7 +44,7 @@ import { useTherapyStore, linkFromServer, profileFor, withoutFixtures } from './
 import { previewing, PREVIEW_USER_ID } from '../admin/preview'
 import { demoProfile } from '../demo/world'
 import { demoFixturesOn } from '../app/environment'
-import { resolveCompanyCode, hasProfessionalSupport, isDemoTenantCode } from '../data/convention'
+import { resolveCompanyCode, conventionFromRow, hasProfessionalSupport, isDemoTenantCode, type Convention } from '../data/convention'
 import { LiveCatalogProvider, useCatalog, useSetListener, findPathway } from '../data/liveCatalog'
 import { weekCount, SELF_USE_SESSIONS, type PathwayId } from '../data/selfuse'
 import { useAssessments, vasRecord, SELF_USE_PATIENT_ID } from '../data/assessmentStore'
@@ -274,7 +274,38 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
   }, [dp])
   useEffect(() => { loadChallenges() }, [loadChallenges, storeId])
   useBackLayer(challengeOpen !== null, () => setChallengeOpen(null))
-  const convention = useMemo(() => resolveCompanyCode(state.companyCode), [state.companyCode])
+  /* ---- WHICH CONTRACT this person is on ---------------------------------
+
+     The registry first: the built-in conventions plus whatever the
+     deployment registered in `VITE_COMPANY_CONVENTIONS`. That used to be the
+     whole answer, and it is why a real customer never saw the Therapy tab —
+     a company created in the commercial console is in neither list, so the
+     code resolved to null and professional support was off for ever,
+     whatever the contract said. The fallback asks the database for the
+     person's OWN company row, which is where the contract lives now
+     (supabase/47, `my_convention`).
+
+     Asked only when the registry has no answer, so a demo tenant and a
+     deployment-registered pilot behave exactly as before — and never for
+     somebody with no company code at all. */
+  const registered = useMemo(() => resolveCompanyCode(state.companyCode), [state.companyCode])
+  const [fromRow, setFromRow] = useState<Convention | null>(null)
+  useEffect(() => {
+    const code = state.companyCode
+    if (registered || !code) { setFromRow(null); return }
+    let alive = true
+    void dp.getMyConvention()
+      .then((row) => {
+        if (!alive) return
+        /* A paused contract opens nothing — the same rule the company panel
+           applies to itself. A row we could not read is null, which leaves
+           the person exactly where they were before this existed. */
+        setFromRow(row && row.active ? conventionFromRow(code, row) : null)
+      })
+      .catch(() => { if (alive) setFromRow(null) })
+    return () => { alive = false }
+  }, [dp, registered, state.companyCode])
+  const convention = registered ?? fromRow
 
   const hasCompany = Boolean(state.companyCode)
 

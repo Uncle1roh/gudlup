@@ -29,13 +29,14 @@ import { explainWriteError } from './writeError'
 import { useAuth } from '../auth/auth'
 import { useI18n } from '../i18n'
 import { SUPPORTED_COUNTRIES } from '../legal/market'
+import type { ConventionType } from '../data/convention'
 import { useDataProvider } from '../data/provider'
 import { useCompanies } from './hooks'
 import { fmtDate } from '../b2b/data'
 import { generateCompanyCode, looksLikeCompanyCode, normalizeCode } from '../data/convention'
 import { inviteUrl } from '../auth/invite'
 import { canonicalAppUrl, publicAppUrl } from '../app/environment'
-import type { Company } from './types'
+import { conventionOf, type Company } from './types'
 import type { AddonPlan } from '../gamification/company'
 
 export function Companies({ actor }: { actor: string }) {
@@ -95,6 +96,23 @@ export function Companies({ actor }: { actor: string }) {
   const [country, setCountry] = useState('')
   const [contact, setContact] = useState('')
   const [code, setCode] = useState('')
+  /* WHICH CONTRACT. This had no control at all, and the reason went deeper
+     than a missing field: the convention type was not on the company row —
+     it lived in the built-in registry and in `VITE_COMPANY_CONVENTIONS`, so
+     every company sold here was plain Self Use for ever, and turning the
+     therapist side on meant editing an environment variable and
+     redeploying. Reported as "How can I create a company and activate also
+     the Therapists side for their workers? I cannot see an option to do
+     that." The default is Self Use, which is what has been sold so far. */
+  const [convention, setConvention] = useState<ConventionType>('self-use')
+  /* Correcting a row, and removing one. This screen had Sospendi and
+     nothing else: "once I register a company, I cannot erase it (let's say
+     that I record with a wrong name, but now the company code is already
+     taken) and I cannot modify it (let's say that I wrote the wrong HR
+     email address)." */
+  const [editing, setEditing] = useState<Company | null>(null)
+  const [deleting, setDeleting] = useState<Company | null>(null)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState<Company | null>(null)
   const [copied, setCopied] = useState(false)
@@ -155,6 +173,7 @@ export function Companies({ actor }: { actor: string }) {
       seats: Math.max(1, parseInt(seats, 10) || 0),
       activeUsers: 0,
       status: 'active',
+      conventionType: convention,
       createdAt: Date.now(),
     }
     setBusy(true)
@@ -184,7 +203,8 @@ export function Companies({ actor }: { actor: string }) {
       }
     }
     setBusy(false)
-    setName(''); setSeats('100'); setCode(''); setPlanId(''); setContact(''); setCountry(''); setAdding(false); setSaveError(null)
+    setName(''); setSeats('100'); setCode(''); setPlanId(''); setContact(''); setCountry('')
+    setConvention('self-use'); setAdding(false); setSaveError(null)
     setMade(company)
     refetch()
   }
@@ -194,6 +214,24 @@ export function Companies({ actor }: { actor: string }) {
       () => { setCopied(true); window.setTimeout(() => setCopied(false), 1600) },
       () => { /* clipboard blocked — the code is selectable on screen */ },
     )
+  }
+
+  /* The row, and the approved-address list that belongs to it. Everything
+     else keyed on the code — a therapist activation code, an add-on
+     subscription — goes with the row; nobody's ACCOUNT does, which is
+     exactly why the database refuses this while anybody has one
+     (supabase/47). */
+  async function remove(c: Company) {
+    setRemoveError(null)
+    try {
+      await dp.deleteCompany(c.id)
+    } catch (e) {
+      setRemoveError(explainWriteError(e))
+      return
+    }
+    await dp.logAudit({ actor, action: 'company.deleted', target: c.name, detail: c.id }).catch(() => undefined)
+    setDeleting(null)
+    refetch()
   }
 
   async function toggleStatus(c: Company) {
@@ -275,6 +313,18 @@ export function Companies({ actor }: { actor: string }) {
               <span className="adm-form__hint">{st('Il numero di dipendenti coperti dal contratto.')}</span>
             </label>
             <label className="adm-form__field">
+              <span className="b2b-label">{st('Contratto')} *</span>
+              <select className="b2b-input" value={convention} onChange={(e) => setConvention(e.target.value as ConventionType)}>
+                <option value="self-use">{st('Self Use — solo la libreria audio')}</option>
+                <option value="self-use-plus">{st('Self Use + Supporto professionale — anche sedute in video con un professionista')}</option>
+              </select>
+              <span className="adm-form__hint">
+                {convention === 'self-use-plus'
+                  ? st('I dipendenti vedranno la scheda Terapia: prenotazione, piano del terapeuta, videochiamata. È anche la condizione perché l’azienda possa collegare i propri terapeuti.')
+                  : st('I dipendenti vedranno solo la libreria audio: la scheda Terapia non comparirà. Si può cambiare dopo, da Modifica.')}
+              </span>
+            </label>
+            <label className="adm-form__field">
               <span className="b2b-label">{st('Piano add-on')}</span>
               <select className="b2b-input" value={planId} onChange={(e) => setPlanId(e.target.value)}>
                 <option value="">{st('Nessun piano · 1×')}</option>
@@ -340,6 +390,43 @@ export function Companies({ actor }: { actor: string }) {
         </div>
       )}
 
+      {editing && (
+        <EditCompany
+          company={editing}
+          locale={locale}
+          onClose={() => setEditing(null)}
+          onSave={async (next) => {
+            try {
+              await dp.saveCompany(next)
+            } catch (e) {
+              return explainWriteError(e)
+            }
+            await dp.logAudit({ actor, action: 'company.updated', target: next.name, detail: next.id })
+              .catch(() => undefined)
+            setEditing(null)
+            refetch()
+            return null
+          }}
+        />
+      )}
+
+      {deleting && (
+        <ConsoleModal
+          title={st('Eliminare {name}?', { name: deleting.name })}
+          note={st('La riga e l’elenco degli indirizzi approvati vengono cancellati, e il codice {code} torna libero. Non si può annullare.', { code: deleting.id })}
+          onClose={() => setDeleting(null)}
+        >
+          <p className="b2b-sub">
+            {st('Da fare solo per una riga creata per errore. Per un cliente vero si usa Sospendi: il contratto si ferma, la riga resta, e gli account dei dipendenti continuano a puntare a qualcosa che esiste.')}
+          </p>
+          {removeError && <p className="adm-form__error">{removeError}</p>}
+          <div className="adm-form__acts">
+            <button className="b2b-btn b2b-btn--ghost" onClick={() => setDeleting(null)}>{st('Annulla')}</button>
+            <button className="b2b-btn b2b-btn--primary" onClick={() => void remove(deleting)}>{st('Elimina')}</button>
+          </div>
+        </ConsoleModal>
+      )}
+
       {loading && <p className="b2b-sub">{st('Caricamento…')}</p>}
 
       {!loading && (
@@ -360,7 +447,17 @@ export function Companies({ actor }: { actor: string }) {
                   <div className="adm-bar"><span style={{ width: `${pct}%` }} /></div>
                 </div>
                 <div>{fmtDate(c.createdAt)}</div>
-                <div>{c.status === 'active' ? <span className="adm-pill adm-pill--ok">{st('Attiva')}</span> : <span className="adm-pill adm-pill--warn">{st('In pausa')}</span>}</div>
+                <div>
+                  {c.status === 'active'
+                    ? <span className="adm-pill adm-pill--ok">{st('Attiva')}</span>
+                    : <span className="adm-pill adm-pill--warn">{st('In pausa')}</span>}
+                  {/* WHICH CONTRACT, down the list: it decides whether these
+                      people see the Therapy tab at all, which is not
+                      something to have to open a row to find out. */}
+                  {conventionOf(c) === 'self-use-plus' && (
+                    <div className="adm-tag">{st('Supporto professionale')}</div>
+                  )}
+                </div>
                 <div className="adm-tr__right">
                   {/* An admin only — see `mayIssueTherapistCode`. The company
                       issues its own in its dashboard, which is the journey
@@ -370,7 +467,16 @@ export function Companies({ actor }: { actor: string }) {
                       {codeFor === c.id && issued ? issued : st('Codice terapeuta')}
                     </button>
                   )}
+                  <button className="b2b-btn b2b-btn--ghost" onClick={() => { setEditing(c); setSaveError(null) }}>{st('Modifica')}</button>
                   <button className="b2b-btn b2b-btn--ghost" onClick={() => toggleStatus(c)}>{c.status === 'active' ? st('Sospendi') : st('Riattiva')}</button>
+                  {/* Only while nobody is on it. A live customer is
+                      suspended, never deleted: the code is the string every
+                      employee's profile points at. The database refuses it
+                      too (supabase/47), so this is the courtesy and not the
+                      rule. */}
+                  {c.activeUsers === 0 && (
+                    <button className="b2b-btn b2b-btn--ghost" onClick={() => { setDeleting(c); setRemoveError(null) }}>{st('Elimina')}</button>
+                  )}
                 </div>
               </div>
             )
@@ -378,5 +484,121 @@ export function Companies({ actor }: { actor: string }) {
         </div>
       )}
     </div>
+  )
+}
+
+
+/* ------------------------------------------------------------ correcting ---
+
+   Everything about a company that the commercial team owns, EXCEPT the code.
+
+   The code is not editable and will not be: it is the primary key, and it is
+   the string every employee's profile and every approved-address row points
+   at. Changing it here would rename the row and leave all of them pointing
+   at a company that no longer exists. A company that needs a new code
+   regenerates it from its own panel, which moves the accounts with it.
+*/
+function EditCompany({ company, locale, onClose, onSave }: {
+  company: Company
+  locale: 'en' | 'it' | 'pt-BR'
+  onClose(): void
+  /** Null on success, or the message to show. */
+  onSave(next: Company): Promise<string | null>
+}) {
+  const [name, setName] = useState(company.name)
+  const [contact, setContact] = useState(company.contactEmail ?? '')
+  const [country, setCountry] = useState(company.country ?? '')
+  const [seats, setSeats] = useState(String(company.seats))
+  const [convention, setConvention] = useState<ConventionType>(conventionOf(company))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const seatsN = Math.max(1, parseInt(seats, 10) || 0)
+  /* Seats cannot go BELOW what is already in use: the company panel would
+     then show more approved addresses than licences, and the accounts over
+     the line would quietly stop being able to register. Raising it is a
+     sale and is always allowed. */
+  const tooFew = seatsN < company.activeUsers
+  const invalid = !name.trim() || !country || tooFew
+
+  async function save() {
+    if (invalid) return
+    setBusy(true)
+    setError(null)
+    const msg = await onSave({
+      ...company,
+      name: name.trim(),
+      contactEmail: contact.trim() || null,
+      country,
+      seats: seatsN,
+      conventionType: convention,
+    })
+    setBusy(false)
+    if (msg) setError(msg)
+  }
+
+  const losing = conventionOf(company) === 'self-use-plus' && convention === 'self-use'
+
+  return (
+    <ConsoleModal
+      title={st('Modifica {name}', { name: company.name })}
+      note={st('Il codice {code} non si cambia: è quello a cui puntano gli account dei dipendenti e l’elenco degli indirizzi approvati. Un’azienda che ha bisogno di un codice nuovo lo rigenera dal proprio pannello.', { code: company.id })}
+      onClose={onClose}
+    >
+      <div className="adm-form">
+        <label className="adm-form__field">
+          <span className="b2b-label">{st('Nome azienda')} *</span>
+          <input className="b2b-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </label>
+        <label className="adm-form__field">
+          <span className="b2b-label">{st('E-mail del referente')}</span>
+          <input
+            className="b2b-input" type="email" inputMode="email" placeholder="rh@azienda.com.br"
+            value={contact} onChange={(e) => setContact(e.target.value)}
+          />
+          <span className="adm-form__hint">{st('A chi mandare il codice. Cambiarla non toglie l’accesso a nessuno: i login esistono per conto loro.')}</span>
+        </label>
+        <label className="adm-form__field">
+          <span className="b2b-label">{st('Paese del contratto')} *</span>
+          <select className="b2b-input" value={country} onChange={(e) => setCountry(e.target.value)}>
+            <option value="">{st('Scegli il paese')}</option>
+            {SUPPORTED_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label[locale]}</option>)}
+          </select>
+          <span className="adm-form__hint">
+            {st('Decide i numeri di emergenza, il recesso, l’allegato dei Termini e l’autorità di controllo.')}
+          </span>
+        </label>
+        <label className="adm-form__field">
+          <span className="b2b-label">{st('Quante persone può registrare')} *</span>
+          <input className="b2b-input" type="number" min={1} value={seats} onChange={(e) => setSeats(e.target.value)} />
+          <span className="adm-form__hint">
+            {tooFew
+              ? <span className="pe-err">{st('Ci sono già {n} account su questa azienda: il numero non può scendere sotto.', { n: company.activeUsers })}</span>
+              : st('Il numero di dipendenti coperti dal contratto. In uso adesso: {n}.', { n: company.activeUsers })}
+          </span>
+        </label>
+        <label className="adm-form__field">
+          <span className="b2b-label">{st('Contratto')} *</span>
+          <select className="b2b-input" value={convention} onChange={(e) => setConvention(e.target.value as ConventionType)}>
+            <option value="self-use">{st('Self Use — solo la libreria audio')}</option>
+            <option value="self-use-plus">{st('Self Use + Supporto professionale — anche sedute in video con un professionista')}</option>
+          </select>
+          <span className="adm-form__hint">
+            {losing
+              ? <span className="pe-err">{st('Togliendo il supporto professionale la scheda Terapia sparisce per i dipendenti. Chi ha già un terapeuta collegato lo mantiene: una terapia in corso non si interrompe da qui.')}</span>
+              : convention === 'self-use-plus'
+                ? st('I dipendenti vedranno la scheda Terapia: prenotazione, piano del terapeuta, videochiamata. È anche la condizione perché l’azienda possa collegare i propri terapeuti.')
+                : st('I dipendenti vedranno solo la libreria audio: la scheda Terapia non comparirà. Si può cambiare dopo, da Modifica.')}
+          </span>
+        </label>
+      </div>
+      {error && <p className="adm-form__error">{error}</p>}
+      <div className="adm-form__acts">
+        <button className="b2b-btn b2b-btn--ghost" onClick={onClose}>{st('Annulla')}</button>
+        <button className="b2b-btn b2b-btn--primary" disabled={busy || invalid} onClick={() => void save()}>
+          {busy ? st('Salvataggio…') : st('Salva')}
+        </button>
+      </div>
+    </ConsoleModal>
   )
 }

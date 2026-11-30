@@ -343,6 +343,47 @@ export function conventionStatus(c: Convention, now = Date.now()): ConventionSta
 }
 
 /**
+ * A convention built from the COMPANY ROW, for a company the registry has
+ * never heard of — which is every company sold through the commercial
+ * console.
+ *
+ * WHY THIS EXISTS. `resolveCompanyCode` below answers from the built-in list
+ * plus whatever a deployment put in `VITE_COMPANY_CONVENTIONS`. Nothing else
+ * was ever an answer, so a real customer's code resolved to null and
+ * `hasProfessionalSupport` was false for them for ever: the therapist side
+ * could only be switched on by editing a build variable and redeploying.
+ * The contract is a column on the company now (supabase/47) and this turns
+ * that row into the same shape every screen already reads.
+ *
+ * TWO THINGS THE ROW DOES NOT CARRY, and they are not invented here:
+ *
+ *   · the DATES. The window is left open — `startsAt` at the epoch and
+ *     `endsAt` far out — because a company row has no term on it, and
+ *     guessing one would expire a live customer on a date nobody agreed.
+ *     What stops a contract is `status = 'paused'`, which the caller checks;
+ *   · the EAP. A company with no crisis contact configured gets
+ *     `GENERIC_CRISIS` through `safetyContact()`, exactly as before. The one
+ *     thing never to fabricate is a phone number shown to somebody in
+ *     distress.
+ */
+export function conventionFromRow(
+  code: string,
+  row: { name: string; conventionType: ConventionType; seats: number },
+): Convention {
+  const normalized = normalizeCode(code)
+  return {
+    companyId: normalized,
+    companyName: row.name || normalized,
+    code: normalized,
+    type: row.conventionType === 'self-use-plus' ? 'self-use-plus' : 'self-use',
+    licences: row.seats,
+    eap: null,
+    startsAt: 0,
+    endsAt: Date.UTC(2099, 11, 31),
+  }
+}
+
+/**
  * Resolve a code to its convention, or null.
  *
  * Null for three different reasons, and the app treats them the same because

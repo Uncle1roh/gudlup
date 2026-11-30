@@ -111,7 +111,13 @@ export const FALLBACK_TENANT: Tenant = (() => {
 /** A code on the account that the registry does not (yet) know. */
 export function tenantFromCode(
   code: string,
-  known?: { name: string; seats: number; country?: string | null; status?: 'active' | 'paused' } | null,
+  known?: {
+    name: string
+    seats: number
+    country?: string | null
+    status?: 'active' | 'paused'
+    conventionType?: ConventionType
+  } | null,
 ): Tenant {
   const now = Date.now()
   return {
@@ -123,7 +129,14 @@ export function tenantFromCode(
        out of its own panel because a policy refused would be the worse
        failure of the two. */
     paused: known?.status === 'paused',
-    conventionType: 'self-use',
+    /* WHICH CONTRACT, from the company's own row (supabase/47). This was
+       hard-coded to 'self-use', so every company sold through the
+       commercial console had the therapist side switched off for ever —
+       whatever the contract said — and the only way to turn it on was to
+       add the convention to `VITE_COMPANY_CONVENTIONS` and redeploy. A row
+       written before the column still reads 'self-use', which is what
+       those companies were already getting. */
+    conventionType: known?.conventionType === 'self-use-plus' ? 'self-use-plus' : 'self-use',
     licences: known?.seats ?? 0,
     eap: null,
     startsAt: now,
