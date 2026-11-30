@@ -66,6 +66,43 @@ export interface ProtocolOffer {
 export const OFFER_DEFAULT_MINOR = 10
 export const OFFER_DEFAULT_CURRENCY = 'EUR'
 
+/* ----------------------------------------------------- free / premium --- */
+
+/**
+ * Which side of the paywall a protocol is meant to be on.
+ *
+ * A LABEL, and for now only a label. It is asked for on the Details board so
+ * the catalogue can be divided up while it is being filled — the decision of
+ * what is given away and what is sold is editorial, it is being made now,
+ * protocol by protocol, and the people making it should not have to keep it
+ * in a spreadsheet until there is a checkout.
+ *
+ * It therefore gates NOTHING. Nothing in this app charges anybody, no
+ * payment provider is wired, and a flag that silently locked a session would
+ * be a promise the product cannot keep — and on Android a digital purchase
+ * made in-app has to go through Play billing anyway (docs/MOBILE.md). When
+ * there IS a checkout, this is the column it reads; until then it is a word
+ * on a row.
+ *
+ * Distinct from `offer`, which is a PROMOTION with a window and a price, and
+ * from `tier`, which is the clinical/non-clinical content label. A protocol
+ * can be premium and have a free promotion running on it at the same time;
+ * that is the normal shape of a launch, not a contradiction.
+ */
+export type ProtocolAccess = 'free' | 'premium'
+
+export const ACCESS_CHOICES: { id: ProtocolAccess; label: string; hint: string }[] = [
+  { id: 'free', label: 'Free', hint: 'incluso in qualunque piano, anche senza abbonamento' },
+  { id: 'premium', label: 'Premium', hint: 'riservato ai piani a pagamento, quando ci sarà un pagamento' },
+]
+
+/** Rows written before the column existed are FREE: the catalogue as it
+    stands today is what everyone already has, and quietly reclassifying it
+    as premium would be a price change made by a migration. */
+export function accessChoice(v: unknown): ProtocolAccess {
+  return v === 'premium' ? 'premium' : 'free'
+}
+
 /**
  * The offer in force right now, or undefined.
  *
@@ -177,6 +214,11 @@ export interface CatalogProtocol extends Protocol {
    * in-app has to go through Play billing (docs/MOBILE.md).
    */
   offer?: ProtocolOffer
+  /**
+   * Free or premium — a label on the row, gating nothing yet.
+   * See `ProtocolAccess` above. Absent = free.
+   */
+  access?: ProtocolAccess
   /**
    * A real cover image, when a PO has uploaded one.
    *

@@ -29,7 +29,7 @@
 
 import { useRef, useState } from 'react'
 import { MAX_TAGS, normalizeTags, tagLabel, tagSlug, tagsOf } from '../data/tags'
-import type { CatalogProtocol } from '../data/catalog'
+import { ACCESS_CHOICES, accessChoice, type CatalogProtocol, type ProtocolAccess } from '../data/catalog'
 import { nameLocales, type ProtocolI18n, type ProtocolText, type TextLocale } from '../types/domain'
 
 import { uploadProtocolCover } from './assets'
@@ -52,6 +52,9 @@ export interface ProtocolCardDraft {
   coverUrl: string
   /** Clinico / Non clinico. Editorial only — it routes nothing. */
   tier: ContentTier
+  /** Free / Premium. A commercial LABEL that gates nothing yet — see
+      `ProtocolAccess` in data/catalog.ts. */
+  access: ProtocolAccess
   /** Carried through untouched; no longer edited here. */
   claimsGate: ClaimsGate
 }
@@ -112,6 +115,7 @@ export function cardDraftFrom(p: CatalogProtocol): ProtocolCardDraft {
     coverUrl: p.coverUrl ?? '',
     tags: tagsOf(p),
     tier: tierChoice(p.tier),
+    access: accessChoice(p.access),
     claimsGate: p.claimsGate ?? emptyGate(),
   }
 }
@@ -137,6 +141,10 @@ export function applyCardDraft(draft: ProtocolCardDraft, existing: CatalogProtoc
     coverUrl: draft.coverUrl.trim() || undefined,
     tags: normalizeTags(draft.tags),
     tier: tierChoice(draft.tier),
+    /* `?.`-free but defaulted: this editor is also called with hand-built
+       drafts (the suites, and "Crea nuovo"), and a field added after those
+       callers were written must not turn a saved protocol premium. */
+    access: accessChoice(draft.access),
     claimsGate: draft.claimsGate,
     updatedAt: Date.now(),
   }
@@ -421,6 +429,33 @@ export function ProtocolCardEditor({ draft, busy, inline, codeEditable, onChange
             </label>
           ))}
         </div>
+      </div>
+
+      {/* ---- free or premium ---------------------------------------------
+
+          The commercial decision, written down where it is made. It is a
+          LABEL: nothing in the app charges anybody yet and this locks
+          nothing — see `ProtocolAccess` in data/catalog.ts. Kept separate
+          from the promotion (`offer`, on the library board), because a
+          premium protocol with a free launch window is the normal case. */}
+      <div className="pe-field">
+        <span className="pe-label">Accesso</span>
+        <div className="pe-row">
+          {ACCESS_CHOICES.map((a) => (
+            <label key={a.id} className="pe-consent">
+              <input
+                type="radio" name={`access-${draft.code || 'new'}`}
+                checked={accessChoice(draft.access) === a.id}
+                onChange={() => set({ access: a.id })}
+              />
+              <span><b>{a.label}</b> — {a.hint}</span>
+            </label>
+          ))}
+        </div>
+        <span className="pe-hint">
+          Per ora è solo un’etichetta sulla riga: non blocca niente e non sblocca niente, perché nel prodotto
+          non esiste ancora un pagamento. Serve a dividere il catalogo mentre lo si riempie.
+        </span>
       </div>
 
       <div className="plan-head__cta" style={{ marginTop: 14 }}>

@@ -16,7 +16,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../i18n'
 import { useLegal } from '../legal/LegalContext'
 import { useDataProvider } from '../data/provider'
-import { expandOpenings, joinWindowOpen, type Appointment, type WeeklySlot } from '../data/scheduling'
+import { expandOpenings, joinWindowOpen, JOIN_EARLY_MS, type Appointment, type WeeklySlot } from '../data/scheduling'
+import { buildIcs, downloadIcs, icsFilename } from '../data/calendarInvite'
+import { publicAppUrl } from '../app/environment'
 import type { TherapyLink } from '../selfuse/therapyStore'
 import { TopBar, PageTitle } from './TopBar'
 import { initialsOf } from './Home'
@@ -161,6 +163,19 @@ function NextSession({ link, appointment, joinable, consentGate, onReadConsent, 
           {at ? t('Opens 15 minutes before your session starts.') : t('Your therapist will propose a time.')}
         </p>
       )}
+
+      {/* Only once there IS a time. A session the therapist has not proposed
+          yet has nothing to put in a calendar, and the join window has
+          already passed by the time one is running. */}
+      {at !== null && at > Date.now() && (
+        <AddToCalendar
+          uid={appointment?.id ?? `${link.therapist.id}-${at}`}
+          at={at}
+          durationMin={appointment?.durationMin ?? 50}
+          therapistName={link.therapist.name}
+          therapistRole={link.therapist.role}
+        />
+      )}
     </article>
   )
 }
@@ -171,6 +186,99 @@ function Fact({ label, value }: { label: string; value: string }) {
       <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{label}</div>
       <div style={{ fontSize: 16, fontWeight: 500 }}>{value}</div>
     </div>
+  )
+}
+
+/* ------------------------------------------------- into their calendar ---
+
+   A booked session lived on this screen and nowhere else, so remembering it
+   was the person's job: they had to open the app to find out when their next
+   appointment was, and the one place everybody already keeps appointments
+   had no idea it existed.
+
+   WHAT THE EVENT SAYS. The line that shows in the calendar grid — and on a
+   lock screen, and in whatever a work account syncs it to — is the product's
+   name, nothing else. The therapist's name and the link are in the
+   description, which only opens when the person opens the event. The hint
+   under the button says so, because that is the fact somebody needs in order
+   to decide, and it is not guessable from a button labelled "add".
+
+   The reminder is set to the same fifteen minutes as the join window, so the
+   notification and the live button arrive together.
+
+   The icon is drawn rather than written: an emoji renders as a different
+   picture on every platform and as a blank square on some Androids. */
+function AddToCalendar({ uid, at, durationMin, therapistName, therapistRole, compact }: {
+  uid: string
+  at: number
+  durationMin: number
+  therapistName: string
+  therapistRole?: string
+  /* The Booked list: an icon on the row, no explanatory line. The hint is
+     printed once, under the button on the Next session card. */
+  compact?: boolean
+}) {
+  const { t } = useI18n()
+
+  function add() {
+    const who = therapistRole ? `${therapistName} · ${t(therapistRole)}` : therapistName
+    downloadIcs(
+      buildIcs({
+        uid,
+        startsAtMs: at,
+        durationMin,
+        title: t('goodloop session'),
+        description: [
+          who,
+          t('Open goodloop to join. The room opens 15 minutes before the start.'),
+        ].join('\n'),
+        url: publicAppUrl(),
+        reminderMin: Math.round(JOIN_EARLY_MS / 60_000),
+      }),
+      icsFilename(at),
+    )
+  }
+
+  const icon = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="3" />
+      <path d="M8 3v4M16 3v4M3 10h18M12 14v4M10 16h4" />
+    </svg>
+  )
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={add}
+        title={t('Add to calendar')}
+        aria-label={t('Add to calendar')}
+        style={{
+          flex: 'none', width: 34, height: 34, borderRadius: 999, border: '1px solid var(--hair)',
+          background: 'transparent', color: 'var(--ink-2)', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+      >
+        {icon}
+      </button>
+    )
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={add}
+        className="glass-btn"
+        style={{ height: 44, borderRadius: 999, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+      >
+        {icon}
+        {t('Add to calendar')}
+      </button>
+      <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-2)', textAlign: 'center' }}>
+        {t('Your calendar will show only «goodloop session». The name of your therapist is inside the event.')}
+      </p>
+    </>
   )
 }
 
@@ -216,6 +324,14 @@ function Diary({ link }: { link: TherapyLink }) {
             <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>{d(a.startsAtMs, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}</span>
           </span>
           <span style={{ fontSize: 12, color: 'var(--link)' }}>{t('Confirmed')}</span>
+          <AddToCalendar
+            compact
+            uid={a.id}
+            at={a.startsAtMs}
+            durationMin={a.durationMin}
+            therapistName={a.therapistName ?? link.therapist.name}
+            therapistRole={link.therapist.role}
+          />
         </div>
       ))}
 

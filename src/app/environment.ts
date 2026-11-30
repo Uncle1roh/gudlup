@@ -175,3 +175,75 @@ export function databaseRef(): string | null {
   const m = url.match(/^https?:\/\/([a-z0-9]+)\./i)
   return m ? m[1] : url.replace(/^https?:\/\//, '').split('/')[0]
 }
+
+/* ------------------------------------------- the address to send people ---
+
+   WHICH ADDRESS GOES IN AN INVITATION. Every link the platform puts in
+   something a person will receive — the employee invitation, the company
+   one, the therapist's code — was built from `window.location.origin`, which
+   is the address of the deployment the SENDER happened to be working on. HR
+   opening the dashboard on a preview build copied an invitation pointing at
+   that preview; the employee who received it created their account on a
+   build that may be gone next week, against whichever database it was wired
+   to. The link has to name the real app, not the tab it was copied from.
+
+   So it is a deployment fact, like `VITE_APP_ENV`, and not a guess: set
+   `VITE_PUBLIC_APP_URL` to the public address of the app (see
+   docs/ENVIRONMENTS.md). With nothing set the current origin is used, which
+   is right on a developer machine and the thing to fix on anything else —
+   `canonicalAppUrl()` answers whether it was set, so the screens that copy
+   invitations can say so instead of quietly sending a preview link. */
+
+/**
+ * Normalise a base so a caller can append `?code=…` straight onto it.
+ *
+ * A directory keeps its trailing slash and a file keeps its name:
+ * `https://x` → `https://x/`, `https://x/app` → `https://x/app/`, and
+ * `https://x/index.html` is left alone. Without this the invitation link was
+ * being assembled by string concatenation and came out as either
+ * `https://x?code=…` (no path at all) or `https://x/index.html/?code=…`
+ * (a directory that does not exist).
+ */
+function asBase(origin: string, pathname: string): string {
+  const path = pathname.replace(/\/+$/, '')
+  const last = path.split('/').pop() ?? ''
+  /* A last segment with a dot in it is a file, and a file takes the query
+     directly. Anything else is a directory and gets its slash back. */
+  return last.includes('.') ? `${origin}${path}` : `${origin}${path}/`
+}
+
+/** The configured public address, or null when none is set. */
+export function canonicalAppUrl(): string | null {
+  const raw = ((import.meta.env?.VITE_PUBLIC_APP_URL ?? '') as string).trim()
+  if (!raw) return null
+  /* A bare host is a configuration mistake worth absorbing rather than
+     shipping: `goodloop.com.br/#entrar` is not a link anything can open. */
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+  try {
+    /* The query and the hash of whatever was configured are dropped: the
+       callers add their own (`auth/invite.ts` puts the code in the query and
+       `#entrar` after it), and two of either is not a URL. */
+    const u = new URL(withScheme)
+    return asBase(u.origin, u.pathname)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The address to write into an invitation, a copied link or a calendar file.
+ * Always ends in a `/` or a filename, so `${publicAppUrl()}?code=…` is a URL.
+ *
+ * Falls back to this tab's own origin so nothing is ever blank — but a
+ * caller showing the link to an operator should say which of the two it got,
+ * and `canonicalAppUrl()` is how it knows.
+ */
+export function publicAppUrl(): string {
+  const set = canonicalAppUrl()
+  if (set) return set
+  try {
+    return asBase(window.location.origin, window.location.pathname)
+  } catch {
+    return ''
+  }
+}

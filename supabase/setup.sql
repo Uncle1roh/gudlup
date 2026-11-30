@@ -1650,6 +1650,14 @@ on conflict (id) do nothing;
 alter table protocols add column if not exists tier        text not null default 'green' check (tier in ('green','amber','red'));
 alter table protocols add column if not exists claims_gate jsonb;
 
+-- Free or premium (script 45). A LABEL, not a lock: nothing in the app
+-- charges anybody yet, and the existing catalogue is free because that is
+-- what it already is. Separate from `offer` (a promotion with a window) and
+-- from `tier` (clinical / non-clinical).
+alter table protocols add column if not exists access text not null default 'free';
+alter table protocols drop constraint if exists protocols_access_known;
+alter table protocols add constraint protocols_access_known check (access in ('free', 'premium'));
+
 create or replace function protocols_tier_guard() returns trigger
   language plpgsql as $$
 begin

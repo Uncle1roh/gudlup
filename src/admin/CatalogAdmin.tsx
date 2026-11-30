@@ -8,7 +8,7 @@ import { PlainImport } from './PlainImport'
 import { DatasheetImport } from './DatasheetImport'
 import { SpecImport } from './SpecImport'
 import { parsePlainTimeline, probePlainTimeline, type PlainTimeline } from './plainTimeline'
-import { audienceOf, audioLangSummary, audioLangs, durationState, hasAnyAudio, mergedPlain, plainDurations, studioFor, type CatalogProtocol } from '../data/catalog'
+import { accessChoice, audienceOf, audioLangSummary, audioLangs, durationState, hasAnyAudio, mergedPlain, plainDurations, studioFor, type CatalogProtocol } from '../data/catalog'
 import { emptyGate, tierChoice, tierLabel } from '../legal/claims'
 import { applyDraft, draftFrom, EMPTY_DRAFT, LibraryEditor, type LibraryDraft } from './LibraryEditor'
 import { ProtocolCardEditor, applyCardDraft, cardDraftError, cleanI18n, type ProtocolCardDraft } from './ProtocolCard'
@@ -53,7 +53,7 @@ function materialLabel(p: CatalogProtocol): string {
   return bits.length ? bits.join(' · ') : 'nessun workbook'
 }
 
-const EMPTY_CARD: ProtocolCardDraft = { code: '', title: '', publicTitle: '', publicSubtitle: '', publicBlurb: '', i18n: {}, tags: [], coverUrl: '', tier: 'green', claimsGate: emptyGate() }
+const EMPTY_CARD: ProtocolCardDraft = { code: '', title: '', publicTitle: '', publicSubtitle: '', publicBlurb: '', i18n: {}, tags: [], coverUrl: '', tier: 'green', access: 'free', claimsGate: emptyGate() }
 
 /** A GL code, the way the workbooks write it: "GL-ANX 1.1". */
 const CODE_SHAPE = /^GL-[A-Z]{2,8}\s+\d+\.\d+$/
@@ -104,6 +104,7 @@ export function newProtocolEntry(draft: ProtocolCardDraft, now = Date.now()): Ca
     tags: draft.tags,
 
     tier: tierChoice(draft.tier),
+    access: accessChoice(draft.access),
     claimsGate: draft.claimsGate,
     updatedAt: now,
   }
@@ -709,6 +710,13 @@ export function CatalogAdmin({ actor }: { actor: string }) {
                 <span className={`adm-pill ${tierChoice(p.tier) === 'amber' ? 'adm-pill--warn' : 'adm-pill--ok'}`}>
                   {tierLabel(p.tier)}
                 </span>{' '}
+                {/* Free / Premium, so the division is visible down the list
+                    while the catalogue is being filled. Free is the quiet
+                    state and says nothing — a badge on every row is a badge
+                    nobody reads. */}
+                {accessChoice(p.access) === 'premium' && (
+                  <><span className="adm-pill adm-pill--info">Premium</span>{' '}</>
+                )}
                 {isDraft(p)
                   ? <span className="adm-pill adm-pill--warn">Bozza</span>
                   : p.source === 'imported'

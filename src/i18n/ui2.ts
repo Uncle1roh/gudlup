@@ -85,6 +85,16 @@ export const IT_UI2: Record<string, string> = {
   'Confirmed': 'Confermata',
   'before {a} → after {b}': 'prima {a} → dopo {b}',
   'Time': 'Orario',
+  /* into the person's own calendar (data/calendarInvite.ts). The title is
+     what a calendar prints in the grid and on a lock screen, so it says the
+     product and nothing else; the quoted words in the hint have to be the
+     same words as the title. */
+  'Add to calendar': 'Aggiungi al calendario',
+  'goodloop session': 'Seduta goodloop',
+  'Open goodloop to join. The room opens 15 minutes before the start.':
+    'Apri goodloop per entrare. La stanza si apre 15 minuti prima dell’inizio.',
+  'Your calendar will show only «goodloop session». The name of your therapist is inside the event.':
+    'Nel calendario si legge solo «Seduta goodloop». Il nome del tuo terapeuta è dentro l’evento.',
 
   /* the waiting room */
   'Waiting room': 'Sala d’attesa',
@@ -245,6 +255,13 @@ export const PT_UI2: Record<string, string> = {
   'Confirmed': 'Confirmada',
   'before {a} → after {b}': 'antes {a} → depois {b}',
   'Time': 'Horário',
+  /* no calendário da própria pessoa (data/calendarInvite.ts) */
+  'Add to calendar': 'Adicionar ao calendário',
+  'goodloop session': 'Sessão goodloop',
+  'Open goodloop to join. The room opens 15 minutes before the start.':
+    'Abra a goodloop para entrar. A sala abre 15 minutos antes do início.',
+  'Your calendar will show only «goodloop session». The name of your therapist is inside the event.':
+    'No seu calendário aparece só «Sessão goodloop». O nome do seu terapeuta fica dentro do evento.',
 
   /* the waiting room */
   'Waiting room': 'Sala de espera',

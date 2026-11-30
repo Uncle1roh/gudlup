@@ -38,7 +38,7 @@ const AUTHORED_KEYS = [
   'studio', 'studioByDuration',
   'assetMap', 'datasheet', 'spec',
   'coverUrl', 'publicTitle', 'publicSubtitle', 'publicBlurb', 'i18n',
-  'offer', 'library', 'audience', 'tier', 'claimsGate',
+  'offer', 'library', 'audience', 'tier', 'access', 'claimsGate',
 ] as const satisfies readonly (keyof CatalogProtocol)[]
 
 /**

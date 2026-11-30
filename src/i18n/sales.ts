@@ -95,8 +95,10 @@ export const PT_SALES: Record<string, string> = {
   'Copia il codice': 'Copiar o código',
   'Codice terapeuta': 'Código do terapeuta',
   'Copia l’invito': 'Copiar o convite',
-  'Il codice della vostra azienda su goodloop è {code}. Per aprire il pannello aziendale andate su {url} — il modulo si apre già compilato — e scegliete una password. Se il link non funziona, andate su {plain}, scegliete «Crea un account» → «Per la mia azienda» e inserite il codice a mano; i dipendenti lo inseriscono alla registrazione.':
-    'O código da sua empresa na goodloop é {code}. Para abrir o painel da empresa, acesse {url} — o formulário abre já preenchido — e escolha uma senha. Se o link não funcionar, acesse {plain}, escolha «Criar uma conta» → «Para a minha empresa» e informe o código à mão; os funcionários o informam no cadastro.',
+  'Attenzione: il link dell’invito porterà a {url}, l’indirizzo su cui è aperta questa console. Non è un indirizzo pubblico: impostate VITE_PUBLIC_APP_URL sul deployment.':
+    'Atenção: o link do convite vai levar a {url}, o endereço em que este console está aberto. Não é um endereço público: configure VITE_PUBLIC_APP_URL no deployment.',
+  'Il codice della vostra azienda su goodloop è {code}.\n\n{url}\n\nAprite il link — il modulo si apre già compilato — e scegliete una password.\n\nSe il link non si apre, andate all’indirizzo qui sotto, scegliete «Crea un account» → «Per la mia azienda» e inserite il codice a mano; i dipendenti lo inseriscono alla registrazione.\n\n{plain}':
+    'O código da sua empresa na goodloop é {code}.\n\n{url}\n\nAbra o link — o formulário abre já preenchido — e escolha uma senha.\n\nSe o link não abrir, acesse o endereço abaixo, escolha «Criar uma conta» → «Para a minha empresa» e informe o código à mão; os funcionários o informam no cadastro.\n\n{plain}',
   'Sospendi': 'Pausar',
   'Riattiva': 'Reativar',
   'Attiva': 'Ativa',

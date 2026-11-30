@@ -26,8 +26,11 @@ export const IT_CORPORATE: Record<string, string> = {
     'È stato disattivato da goodloop. Se pensi che sia un errore, scrivi all’assistenza.',
   'Copy the invitation': 'Copia l’invito',
   'Copied': 'Copiato',
-  '{company} has given you access to goodloop. Open {url} and choose a password — the form opens with your address and the company code already in it. If the link does not work, go to {plain}, choose to create an account, and register with {email} and the code {code}.':
-    '{company} vi ha dato accesso a goodloop. Aprite {url} e scegliete una password — il modulo si apre con il vostro indirizzo e il codice azienda già inseriti. Se il link non funziona, andate su {plain}, scegliete di creare un account e registratevi con {email} e il codice {code}.',
+  'Check the address before you send an invitation.': 'Controllate l’indirizzo prima di mandare un invito.',
+  'The invitations copied from this screen will point to {url}, which is the address this panel is open on. If that is not the address your people should use, tell goodloop support before sending them.':
+    'Gli inviti copiati da questa schermata porteranno a {url}, cioè l’indirizzo su cui è aperto questo pannello. Se non è l’indirizzo che le vostre persone devono usare, avvisate l’assistenza goodloop prima di mandarli.',
+  '{company} has given you access to goodloop.\n\n{url}\n\nOpen the link and choose a password — the form arrives with your address and the company code already filled in.\n\nIf the link does not open, go to the address below, choose to create an account, and register with {email} and the code {code}.\n\n{plain}':
+    '{company} vi ha dato accesso a goodloop.\n\n{url}\n\nAprite il link e scegliete una password — il modulo si apre con il vostro indirizzo e il codice azienda già inseriti.\n\nSe il link non si apre, andate all’indirizzo qui sotto, scegliete di creare un account e registratevi con {email} e il codice {code}.\n\n{plain}',
   'This list could not be read.': 'Non è stato possibile leggere questo elenco.',
   'It is not empty — we could not reach it. Nothing you add here would be saved either. Please tell goodloop support, and leave the list as it is for now.':
     'Non è vuoto: non siamo riusciti a raggiungerlo. Nemmeno quello che aggiungi qui verrebbe salvato. Avvisa l’assistenza goodloop e per ora lascia l’elenco com’è.',
@@ -416,8 +419,11 @@ export const PT_CORPORATE: Record<string, string> = {
     'Alguém na goodloop a desativou. Se achar que foi um erro, escreva para o suporte.',
   'Copy the invitation': 'Copiar o convite',
   'Copied': 'Copiado',
-  '{company} has given you access to goodloop. Open {url} and choose a password — the form opens with your address and the company code already in it. If the link does not work, go to {plain}, choose to create an account, and register with {email} and the code {code}.':
-    'A {company} liberou o seu acesso à goodloop. Abra {url} e escolha uma senha — o formulário abre com o seu e-mail e o código da empresa já preenchidos. Se o link não funcionar, acesse {plain}, escolha criar uma conta e cadastre-se com {email} e o código {code}.',
+  'Check the address before you send an invitation.': 'Confira o endereço antes de enviar um convite.',
+  'The invitations copied from this screen will point to {url}, which is the address this panel is open on. If that is not the address your people should use, tell goodloop support before sending them.':
+    'Os convites copiados desta tela vão apontar para {url}, que é o endereço em que este painel está aberto. Se não for o endereço que as suas pessoas devem usar, avise o suporte da goodloop antes de enviá-los.',
+  '{company} has given you access to goodloop.\n\n{url}\n\nOpen the link and choose a password — the form arrives with your address and the company code already filled in.\n\nIf the link does not open, go to the address below, choose to create an account, and register with {email} and the code {code}.\n\n{plain}':
+    'A {company} liberou o seu acesso à goodloop.\n\n{url}\n\nAbra o link e escolha uma senha — o formulário abre com o seu e-mail e o código da empresa já preenchidos.\n\nSe o link não abrir, acesse o endereço abaixo, escolha criar uma conta e cadastre-se com {email} e o código {code}.\n\n{plain}',
   'This list could not be read.': 'Não foi possível ler esta lista.',
   'It is not empty — we could not reach it. Nothing you add here would be saved either. Please tell goodloop support, and leave the list as it is for now.':
     'Ela não está vazia: não conseguimos alcançá-la. O que você adicionar aqui também não seria salvo. Avise o suporte da goodloop e, por ora, deixe a lista como está.',

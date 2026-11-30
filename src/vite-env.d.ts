@@ -13,6 +13,13 @@ interface ImportMetaEnv {
   /** JSON array of Convention — the company codes this deployment registers.
       See data/convention.ts, "how a code comes to exist". */
   readonly VITE_COMPANY_CONVENTIONS?: string
+  /** Which deployment this is: production | staging | demo | local.
+      See app/environment.ts and docs/ENVIRONMENTS.md. */
+  readonly VITE_APP_ENV?: string
+  /** The PUBLIC address of the app, for links that leave the platform —
+      invitations, copied links, calendar files. Unset = this tab's origin,
+      which on a preview build invites people to the preview. */
+  readonly VITE_PUBLIC_APP_URL?: string
 }
 
 interface ImportMeta {

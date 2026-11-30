@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n, fmtDate } from '../i18n'
 import { inviteUrl } from '../auth/invite'
+import { canonicalAppUrl, publicAppUrl } from '../app/environment'
 import { useDataProvider, type CompanyMember, type CompanyMemberDraft } from '../data/provider'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -85,7 +86,7 @@ function splitRow(line: string): string[] {
   return line.split(/[,;\t]/).map((c) => c.trim().replace(/^"(.*)"$/, '$1'))
 }
 
-export function Employees({ companyId, licences }: { companyId?: string; licences: number }) {
+export function Employees({ companyId, companyName, licences }: { companyId?: string; companyName?: string; licences: number }) {
   const { t } = useI18n()
   const dp = useDataProvider()
   const [rows, setRows] = useState<CompanyMember[] | null>(null)
@@ -129,10 +130,12 @@ export function Employees({ companyId, licences }: { companyId?: string; licence
      checked against this very list inside the database. */
   function copyInvite(m: CompanyMember) {
     if (!companyId) return
-    const text = t('{company} has given you access to goodloop. Open {url} and choose a password — the form opens with your address and the company code already in it. If the link does not work, go to {plain}, choose to create an account, and register with {email} and the code {code}.', {
-      company: companyId,
+    const text = t('{company} has given you access to goodloop.\n\n{url}\n\nOpen the link and choose a password — the form arrives with your address and the company code already filled in.\n\nIf the link does not open, go to the address below, choose to create an account, and register with {email} and the code {code}.\n\n{plain}', {
+      company: companyName || companyId,
       url: inviteUrl({ code: companyId, email: m.email }),
-      plain: `${window.location.origin}${window.location.pathname}`,
+      /* The PUBLIC address, not this tab's: an invitation copied on a
+         preview deployment used to send the employee to that preview. */
+      plain: publicAppUrl(),
       email: m.email,
       code: companyId,
     })
@@ -209,6 +212,21 @@ export function Employees({ companyId, licences }: { companyId?: string; licence
       </p>
 
       {error && <p className="c-err">{error}</p>}
+
+      {/* Which address the invitation will carry. It says nothing when the
+          deployment declared one (`VITE_PUBLIC_APP_URL`), and says it out
+          loud when it did not — because the silent version of this was HR
+          copying an invitation that pointed at a preview build and sending
+          it to a hundred employees. The sender is the only person who can
+          see the difference before it is sent. */}
+      {!canonicalAppUrl() && (
+        <div className="c-alertbox">
+          <strong>{t('Check the address before you send an invitation.')}</strong>
+          <p className="c-small">
+            {t('The invitations copied from this screen will point to {url}, which is the address this panel is open on. If that is not the address your people should use, tell goodloop support before sending them.', { url: publicAppUrl() })}
+          </p>
+        </div>
+      )}
 
       {unreadable && (
         <div className="c-alertbox">

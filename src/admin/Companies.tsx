@@ -34,6 +34,7 @@ import { useCompanies } from './hooks'
 import { fmtDate } from '../b2b/data'
 import { generateCompanyCode, looksLikeCompanyCode, normalizeCode } from '../data/convention'
 import { inviteUrl } from '../auth/invite'
+import { canonicalAppUrl, publicAppUrl } from '../app/environment'
 import type { Company } from './types'
 import type { AddonPlan } from '../gamification/company'
 
@@ -310,6 +311,11 @@ export function Companies({ actor }: { actor: string }) {
             {made.contactEmail && (
               <div className="adm-muted">{st('Mandalo a {email} — con questo codice apre il pannello aziendale dalla pagina di accesso.', { email: made.contactEmail })}</div>
             )}
+            {/* The invitation is about to leave the platform, so say which
+                address it carries when nobody has declared one. */}
+            {!canonicalAppUrl() && (
+              <div className="adm-muted">{st('Attenzione: il link dell’invito porterà a {url}, l’indirizzo su cui è aperta questa console. Non è un indirizzo pubblico: impostate VITE_PUBLIC_APP_URL sul deployment.', { url: publicAppUrl() })}</div>
+            )}
           </div>
           <div className="adm-made__acts">
             {/* What the commercial person does next is send this to somebody,
@@ -324,7 +330,7 @@ export function Companies({ actor }: { actor: string }) {
                  both in place (`auth/invite.ts`); it still grants nothing,
                  so the three instructions are kept as the fallback for
                  anybody whose mail client strips the link. */
-              onClick={() => copy(st('Il codice della vostra azienda su goodloop è {code}. Per aprire il pannello aziendale andate su {url} — il modulo si apre già compilato — e scegliete una password. Se il link non funziona, andate su {plain}, scegliete «Crea un account» → «Per la mia azienda» e inserite il codice a mano; i dipendenti lo inseriscono alla registrazione.', { code: made.id, url: inviteUrl({ code: made.id, email: made.contactEmail, kind: 'company' }), plain: `${window.location.origin}${window.location.pathname}` }))}
+              onClick={() => copy(st('Il codice della vostra azienda su goodloop è {code}.\n\n{url}\n\nAprite il link — il modulo si apre già compilato — e scegliete una password.\n\nSe il link non si apre, andate all’indirizzo qui sotto, scegliete «Crea un account» → «Per la mia azienda» e inserite il codice a mano; i dipendenti lo inseriscono alla registrazione.\n\n{plain}', { code: made.id, url: inviteUrl({ code: made.id, email: made.contactEmail, kind: 'company' }), plain: publicAppUrl() }))}
             >
               {copied ? st('Copiato') : st('Copia l’invito')}
             </button>

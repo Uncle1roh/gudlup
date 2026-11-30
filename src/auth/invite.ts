@@ -31,6 +31,7 @@
    ============================================================================ */
 
 import { looksLikeCompanyCode, normalizeCode } from '../data/convention'
+import { publicAppUrl } from '../app/environment'
 
 /** Which door the invitation opens: an employee's own account, or the
     company panel for whoever runs the contract. */
@@ -45,15 +46,19 @@ export interface Invite {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** The link to put in an invitation. */
+/** The link to put in an invitation.
+
+    Built from the PUBLIC address of the app, not from the tab it is copied
+    in: HR working on a preview deployment was copying invitations that sent
+    their employees to that preview. See `publicAppUrl` in
+    `app/environment.ts` for which address that is and how it is set. */
 export function inviteUrl(i: { code: string; email?: string | null; kind?: InviteKind }): string {
   const q = new URLSearchParams()
   q.set('code', normalizeCode(i.code))
   const email = i.email?.trim()
   if (email && EMAIL_RE.test(email)) q.set('email', email.toLowerCase())
   if (i.kind === 'company') q.set('for', 'company')
-  const { origin, pathname } = window.location
-  return `${origin}${pathname}?${q.toString()}#entrar`
+  return `${publicAppUrl()}?${q.toString()}#entrar`
 }
 
 /**

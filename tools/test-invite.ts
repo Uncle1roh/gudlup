@@ -106,6 +106,37 @@ clearInvite()
 eq('the address comes out of the URL and the route stays',
   replaced, 'https://app.goodloop.test/#entrar')
 
+/* ---- which ADDRESS the link carries ------------------------------------
+
+   The link is built from `publicAppUrl()` and not from `window.location`,
+   because HR opening the panel on a preview deployment was copying
+   invitations that pointed at that preview. With nothing declared it falls
+   back to this tab — the cases below — and the panel says so on screen.
+
+   The joint between the two is string concatenation, so the base has to end
+   in something a `?` can follow: a directory keeps its slash, a file keeps
+   its name. Both were broken before `asBase` (`app/environment.ts`): a
+   deployment at the root produced `https://x?code=…` with no path at all. */
+
+loc.origin = 'https://app.goodloop.test'
+loc.pathname = '/'
+eq('served at the root: the slash is kept',
+  inviteUrl({ code: 'LOONEY-2026-BR' }), 'https://app.goodloop.test/?code=LOONEY-2026-BR#entrar')
+
+loc.pathname = '/app/'
+eq('served from a sub-path: the slash is kept',
+  inviteUrl({ code: 'LOONEY-2026-BR' }), 'https://app.goodloop.test/app/?code=LOONEY-2026-BR#entrar')
+
+loc.pathname = '/app'
+eq('…with or without the trailing slash',
+  inviteUrl({ code: 'LOONEY-2026-BR' }), 'https://app.goodloop.test/app/?code=LOONEY-2026-BR#entrar')
+
+loc.pathname = '/index.html'
+eq('served as a file: the filename is kept, no slash invented',
+  inviteUrl({ code: 'LOONEY-2026-BR' }), 'https://app.goodloop.test/index.html?code=LOONEY-2026-BR#entrar')
+
+loc.pathname = '/'
+
 /* ---- the form consumes it --------------------------------------------- */
 /* Read from source: the effect is what makes the link do anything, and it
    must stay on the PUBLIC door only — the other four surfaces are

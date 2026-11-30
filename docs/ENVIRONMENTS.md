@@ -157,6 +157,42 @@ it as public; keep the production one in the production project only.
 
 ---
 
+## `VITE_PUBLIC_APP_URL` — the address invitations carry
+
+Three things the platform produces are opened *somewhere else*, by somebody
+who is not the person who made them:
+
+- the **employee invitation**, copied in the company panel and e-mailed by HR;
+- the **company invitation**, copied in the commercial console and e-mailed
+  to whoever will run the contract;
+- the **calendar file** a person adds their therapy session to.
+
+All three were built from `window.location.origin` — the address of whichever
+tab they happened to be copied in. The PO round found this the obvious way:
+HR working on a preview deployment copied an invitation pointing at
+`…vercel.app` and asked why it did not say `goodloop.com.br`. An employee who
+had followed it would have created their account against whatever database
+that preview was wired to, on a URL that stops existing at the next deploy.
+
+So set it, per environment, to the address people should actually use:
+
+| Environment | `VITE_PUBLIC_APP_URL` |
+| --- | --- |
+| production | the real public address, e.g. `https://goodloop.com.br` |
+| staging | the staging address — invitations sent from staging should open staging |
+| demo | the demo address |
+| local | leave it unset |
+
+Scheme and trailing slash are both optional; a query or a hash is ignored.
+
+**With nothing set**, the links fall back to the current tab *and the screen
+says so*: the company panel shows a box above the list naming the address its
+invitations will carry, and the commercial console prints the same warning
+next to a newly created company. That box disappearing is how you know the
+variable took effect.
+
+---
+
 ## Branch rules
 
 - `main` → production, and **only** by deliberate release. Merging to `main`

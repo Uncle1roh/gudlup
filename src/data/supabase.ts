@@ -257,6 +257,8 @@ function mapCatalog(r: any): CatalogProtocol {
     audience: r.audience === 'library' ? 'library' : 'clinical',
     library: r.library ?? undefined,
     offer: r.offer ?? undefined,
+    // free / premium — a label, and rows written before the column are free
+    access: r.access === 'premium' ? 'premium' : 'free',
     coverUrl: r.cover_url ?? undefined,
     tier: r.tier === 'amber' || r.tier === 'red' ? r.tier : r.tier === 'green' ? 'green' : undefined,
     claimsGate: r.claims_gate ?? undefined,
@@ -990,6 +992,7 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
         audience: p.audience ?? 'clinical',
         library: p.library ?? null,
         offer: p.offer ?? null,
+        access: p.access === 'premium' ? 'premium' : 'free',
         cover_url: p.coverUrl ?? null,
         public_title: p.publicTitle ?? null,
         public_subtitle: p.publicSubtitle ?? null,

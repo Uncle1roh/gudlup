@@ -356,7 +356,7 @@ function Dashboard({ tenant }: { tenant: Tenant }) {
           <CompanyTherapists companyId={state.companyCode || undefined} actor={user?.email ?? undefined} />
         )}
         {nav === 'employees' && (
-          <Employees companyId={state.companyCode || undefined} licences={state.licences} />
+          <Employees companyId={state.companyCode || undefined} companyName={companyName} licences={state.licences} />
         )}
         {nav === 'management' && EXTRAS && <Management state={state} agg={agg} update={update} />}
         {nav === 'addon_challenges' && addon && <AddonChallenges addon={addon} />}
