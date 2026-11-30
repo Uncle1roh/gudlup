@@ -214,7 +214,30 @@ function WorkspaceGate({ demoSeconds = null }: WorkspaceAppProps) {
      it (React #310) and every therapist sign-in landed on the error screen. */
   const legal = useLegal()
 
-  if (!cred) {
+  /* ---- WAIT BEFORE DECIDING ---------------------------------------------
+
+     The gate below asks whether the Professional Terms have been accepted.
+     Until the acceptances arrive from the server, `legal.accepted()` answers
+     from an empty list — which is indistinguishable from "never accepted".
+     So a therapist signing in on a device with no local stamp was shown the
+     Terms screen, and then had it taken away from under them when the real
+     answer landed:
+
+       "it still gave me for 2/3 seconds the screen with T&C that you have to
+        accept the first time that you log in after you have been approved.
+        Then, it went into the dashboard on its own."
+
+     The local stamp is the exception, not the rule: when THIS device has one
+     there is nothing to wait for and the workspace opens immediately, which
+     is what a returning therapist should see. The server still wins once it
+     answers — that is what `!legal.loaded` in `onboarded` is for, so a NEW
+     version of the Terms is still asked for.
+
+     Same shape as the person's app, which has always waited
+     (`selfuse/SelfUseApp.tsx`: `if (!legal.loaded || !settingsLoaded)`). */
+  const confirming = !cred || (!legal.loaded && !state.account.termsSignedAt)
+
+  if (confirming) {
     return (
       <WithHelp>
         <div className="w-auth">
