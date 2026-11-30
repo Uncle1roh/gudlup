@@ -24,6 +24,15 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
 - `title` is the CLINICAL name; `publicTitle` is the non-therapeutic one a
   person reads. Patient-facing screens print `patientTitle()`. Tags are
   editorial only — never a clinical claim, never a routing decision.
+- An EMPLOYEE account needs a company code AND an address that company
+  approved. Closed for the pilot in `src/auth/signupPolicy.ts`, enforced by
+  supabase/48; the form and the trigger move together. Accounts that
+  already exist are never swept.
+- The company dashboard shows only what the platform can COUNT. Every
+  figure on it used to be generated from the licence count and a hash of
+  the company id; that path is `demoAggregates` and is reachable only
+  while a demo is being given. Anything with no aggregate behind it says
+  “not enough data yet” — never a number, never a chart from an empty array.
 
 ## Audio engine
 
