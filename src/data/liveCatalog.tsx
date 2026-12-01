@@ -163,6 +163,11 @@ export function playableDurations(p: CatalogProtocol | undefined, listener?: Lis
      customer's app would: a length is offered when audio exists for it, and
      not because somebody is being shown around. */
   if (hasSupabaseEnv() || p.source !== 'seed') return []
+  /* Reached only with NO BACKEND, by the line above: these are the static
+     fixtures, which carry their timelines because they are in this
+     repository. A live row read for the app has none — the authoring
+     material is not sent to the app at all (`listProtocols` in
+     data/supabase.ts) — and it never gets here. */
   const declared = new Set<Duration>([
     ...p.versions.map((v) => v.duration).filter((d): d is Duration => CATALOG_DURATIONS.includes(d)),
     ...plainDurations(p),

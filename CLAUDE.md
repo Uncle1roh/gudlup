@@ -28,6 +28,13 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   approved. Closed for the pilot in `src/auth/signupPolicy.ts`, enforced by
   supabase/48; the form and the trigger move together. Accounts that
   already exist are never swept.
+- The app reads the catalogue WITHOUT its authoring material: no PLAIN
+  timeline, Studio session, asset map, datasheet or spec document reaches
+  a person's device. `listProtocols` sends the columns the screens print;
+  the console uses `listProtocolsFull` and `findProtocol`. Rows read light
+  are marked `light` and `saveProtocol` REFUSES them — a catalog write is a
+  full-row upsert, so saving one would delete the material it never
+  carried.
 - The company dashboard shows only what the platform can COUNT. Every
   figure on it used to be generated from the licence count and a hash of
   the company id; that path is `demoAggregates` and is reachable only

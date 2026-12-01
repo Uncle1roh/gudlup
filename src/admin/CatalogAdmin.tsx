@@ -1,7 +1,7 @@
 import { useI18n } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { useDataProvider } from '../data/provider'
-import { useProtocols } from './hooks'
+import { useProtocolsFull } from './hooks'
 import { FAMILY_LABEL } from '../compose/types'
 import { useRef } from 'react'
 import { PlainImport } from './PlainImport'
@@ -146,7 +146,11 @@ export function CatalogAdmin({ actor }: { actor: string }) {
   const dp = useDataProvider()
   /* the console is pinned to Italian: family names are shown in Italian */
   const { t: tr } = useI18n()
-  const { data, loading, refetch } = useProtocols()
+  /* THE CONSOLE'S LIST, with the timelines in it: this screen opens the
+     workscreen, shows what each protocol has been authored for, and saves
+     rows back. The app's own list is lighter and cannot be saved
+     (data/provider.tsx). */
+  const { data, loading, refetch } = useProtocolsFull()
   const [opened, setOpened] = useState<CatalogProtocol | null>(null)
   /* which TIME SIGNATURE the workscreen should land on (a duration pill was
      clicked); null = its first version */

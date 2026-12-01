@@ -238,13 +238,20 @@ export interface DataProvider {
   deactivateTherapistCode(code: string): Promise<void>
 
   // --- Protocol catalog (shared, admin-managed) ---
-  /** Every protocol in the catalog (enabled + disabled).
+  /** Every protocol in the catalog (enabled + disabled), WITHOUT its
+      authoring material — no timelines, no Studio sessions, no asset map, no
+      parsed documents. That material is megabytes of jsonb per protocol and
+      is on no screen a person opens; reading it four times on every app load
+      is what made the catalogue take twenty to thirty seconds to appear.
 
-      This is an EXPENSIVE read: a protocol carries its timelines and its
-      Studio sessions for three time signatures and four variants, so the
-      whole catalog is megabytes of jsonb. Use it for a list; never to look
-      one protocol up by code — that is what `findProtocol` is for. */
+      The rows come back marked `light`, and `saveProtocol` refuses one: a
+      catalog write is a full-row upsert, so saving a row that never carried a
+      timeline would delete the timeline. The console reads
+      `listProtocolsFull`, and one protocol at a time with `findProtocol`. */
   listProtocols(): Promise<CatalogProtocol[]>
+  /** The same list WITH the authoring material — the console's own, and the
+      only list whose rows can be saved back. Expensive by definition. */
+  listProtocolsFull(): Promise<CatalogProtocol[]>
   /** ONE protocol by code, or undefined. */
   findProtocol(code: string): Promise<CatalogProtocol | undefined>
   /** Upsert a protocol by code (used by admin edits and the import pipeline). */
@@ -697,6 +704,7 @@ export function DataLayerProvider({ children }: { children: ReactNode }) {
         setProvider((p) => (p ? {
           ...p,
           listProtocols: () => live.listProtocols(),
+          listProtocolsFull: () => live.listProtocolsFull(),
           findProtocol: (code: string) => live.findProtocol(code),
           listExploreRails: () => live.listExploreRails(),
           topSessions: (n?: number) => live.topSessions(n),

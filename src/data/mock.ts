@@ -2,7 +2,7 @@ import type { SessionRecord } from '../types/domain'
 import type { CompanyTherapist, DataProvider, SessionRequest, TherapistActivationCode } from './provider'
 import { SEED_HISTORY } from './seed'
 import { DEMO_PATIENTS, DEMO_THERAPIST, type Patient, type Therapist } from '../b2b/data'
-import { seedCatalog, type CatalogProtocol } from './catalog'
+import { assertFullRow, seedCatalog, type CatalogProtocol } from './catalog'
 import type { ExploreRail } from './rails'
 import { repositioned, type Plan, type PlanItem } from './plan'
 import { generateConnectionCode, type TherapistLink, type TherapistCode } from './link'
@@ -689,12 +689,20 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
     },
 
     // --- Protocol catalog ---
+    /* No split here, and deliberately: the fixtures are in memory, so there
+       is nothing to save by not reading. They are NOT marked `light` either
+       — a mock row carries everything it has, and the demo must be able to
+       save one. */
     listProtocols: () => delay(catalog.map((p) => ({ ...p }))),
+    listProtocolsFull: () => delay(catalog.map((p) => ({ ...p }))),
     findProtocol: async (code) => {
       const one = catalog.find((p) => p.code === code)
       return delay(one ? { ...one } : undefined)
     },
     saveProtocol: async (p) => {
+      /* The same refusal the live provider makes, so a caller that would
+         blank a timeline fails in development too (data/catalog.ts). */
+      assertFullRow(p)
       const i = catalog.findIndex((x) => x.code === p.code)
       const next = { ...p, updatedAt: Date.now() }
       catalog = i >= 0 ? catalog.map((x, j) => (j === i ? next : x)) : [...catalog, next]

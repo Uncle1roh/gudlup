@@ -22,7 +22,7 @@ import type { ExploreRail } from './rails'
 import type { CompanyMember, CompanyMemberDraft, CompanyTherapist, TherapistActivationCode } from './provider'
 import type { SessionRecord, MoodCheck, Duration } from '../types/domain'
 import type { Patient, Therapist, B2bSession, B2cSession, Goal, Score, RapidNote } from '../b2b/data'
-import type { CatalogProtocol, ProtocolSource, TenantScope } from './catalog'
+import { assertFullRow, type CatalogProtocol, type ProtocolSource, type TenantScope } from './catalog'
 import { repositioned, type Plan, type PlanItem } from './plan'
 import { generateConnectionCode } from './link'
 import { normalizeTags } from './tags'
@@ -226,6 +226,69 @@ const PATIENT_SELECT = '*, goals(*), scores(*), patient_consents(*), patient_not
 
 /* ---- admin / catalog mappers ---- */
 const CRED_STATUSES: CredentialStatus[] = ['pending', 'approved', 'rejected', 'more_info']
+/* ---- the catalogue, read light (SEE `listProtocols` BELOW) --------------
+
+   The columns the app's screens actually print. Deliberately written out
+   rather than derived: adding a column to the table must not silently add a
+   megabyte to every app load, and leaving one out here is a missing label on
+   a screen, which is visible, while including a timeline is a slow load,
+   which is not.
+
+   What is NOT here, and why: `plain`, `plain_by_duration`, `studio`,
+   `studio_by_duration`, `asset_map`, `spec`, `datasheet`. Those are the
+   authoring material — an Excel workbook per time signature, a Studio
+   session per time signature, and the parsed text of whole documents. The
+   console reads them one protocol at a time (`findProtocol`), which is how
+   it has worked since a catalogue-wide read started crossing the statement
+   timeout. */
+const LIGHT_COLUMNS = [
+  'code', 'family', 'title', 'blurb', 'phases', 'versions', 'enabled', 'source', 'tenants',
+  'audio_ready', 'updated_at', 'public_title', 'public_subtitle', 'public_blurb', 'i18n',
+  'tags', 'audience', 'library', 'offer', 'access', 'cover_url', 'tier', 'claims_gate',
+].join(',')
+
+/** Set once, if the database refuses that column list — a script not run on
+    this deployment. From then on the whole row is read, as before. */
+let lightRefused = false
+let lightCache: { at: number; rows: CatalogProtocol[] } | null = null
+let lightInFlight: Promise<CatalogProtocol[] | null> | null = null
+
+/* Two surfaces ask for the catalogue within a few hundred milliseconds of
+   each other on every load — the protocol registry and the resolved live
+   catalog — and the check-in asks again when somebody uses it. One request
+   is shared while it is in flight, and for a few seconds after it lands:
+   long enough for a page load, short enough that a PO who publishes a
+   protocol and reloads the app sees it. */
+const LIGHT_TTL_MS = 10_000
+
+async function listLight(sb: SupabaseClient): Promise<CatalogProtocol[] | null> {
+  if (lightRefused) return null
+  const fresh = lightCache && Date.now() - lightCache.at < LIGHT_TTL_MS ? lightCache : null
+  if (fresh) return fresh.rows.map((p) => ({ ...p }))
+  if (!lightInFlight) {
+    lightInFlight = (async () => {
+      const { data, error } = await sb.from('protocols').select(LIGHT_COLUMNS).order('code')
+      if (error) {
+        /* Not a reason to fail: the caller reads the whole row instead. The
+           flag stops this costing an extra round trip on every load. */
+        lightRefused = true
+        return null
+      }
+      const rows = (data ?? []).map(mapCatalogLight)
+      lightCache = { at: Date.now(), rows }
+      return rows
+    })().finally(() => { lightInFlight = null })
+  }
+  const rows = await lightInFlight
+  return rows ? rows.map((p) => ({ ...p })) : null
+}
+
+/** A row with no authoring material in it. `light` is what says so, and what
+    `saveProtocol` refuses — see `assertFullRow` in data/catalog.ts. */
+function mapCatalogLight(r: any): CatalogProtocol {
+  return { ...mapCatalog(r), light: true }
+}
+
 function mapCatalog(r: any): CatalogProtocol {
   const tenants: TenantScope = r.tenants === 'all' || r.tenants == null ? 'all' : (r.tenants as string[])
   return {
@@ -966,7 +1029,37 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
        thread; the patient's own app omits it and their link supplies it. */
 
     // --- Protocol catalog ---
+    /* THE WHOLE CATALOGUE, WITHOUT ITS AUTHORING MATERIAL.
+
+       Reported as "it seems to me that the loading up of the protocols
+       catalogue is slow. Some times it took me more than 20/30 seconds".
+       Measured, the reason is not the number of protocols: it is what came
+       back with each one. `select('*')` on `protocols` returns every Excel
+       timeline, every Studio session, every asset map and the parsed text of
+       every datasheet and spec document — per duration, per protocol. None
+       of it is on any screen a person opens, and all of it was on the wire
+       TWICE on every load — the protocol registry and the resolved live
+       catalog ask separately — and again whenever the check-in or the
+       first-run screen picks an audio.
+
+       So the app reads the COLUMNS IT RENDERS, and the console keeps the
+       whole row (`listProtocolsFull`). Rows read this way are marked
+       `light`, and `saveProtocol` refuses one — a full-row upsert built from
+       a row with no timeline in it would delete the timeline (CLAUDE.md:
+       publishing one time signature must never disturb the others). */
     async listProtocols(): Promise<CatalogProtocol[]> {
+      const light = await listLight(sb)
+      if (light) return light
+      /* A database that does not have one of those columns yet — a script
+         not run — must not mean an app with no catalogue at all. The whole
+         row is the fallback, once, and from then on. */
+      const { data, error } = await sb.from('protocols').select('*').order('code')
+      if (error) throw error
+      return (data ?? []).map(mapCatalog)
+    },
+    /* The console's own list: the authoring material is what it is FOR. Its
+       rows carry the timelines, so they can be saved back. */
+    async listProtocolsFull(): Promise<CatalogProtocol[]> {
       const { data, error } = await sb.from('protocols').select('*').order('code')
       if (error) throw error
       return (data ?? []).map(mapCatalog)
@@ -985,6 +1078,9 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       return data ? mapCatalog(data) : undefined
     },
     async saveProtocol(p: CatalogProtocol): Promise<void> {
+      /* Every catalog write is a FULL-ROW upsert (see admin/protectAuthored),
+         so a row read without its authoring material would blank it. */
+      assertFullRow(p)
       const row = {
         code: p.code, family: p.family, title: p.title, blurb: p.blurb,
         phases: p.phases, versions: p.versions, enabled: p.enabled,

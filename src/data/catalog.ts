@@ -239,6 +239,38 @@ export interface CatalogProtocol extends Protocol {
   tier?: import('../legal/claims').ContentTier
   /** The four-question sign-off (ADM-02). No row is enabled without it. */
   claimsGate?: import('../legal/claims').ClaimsGate
+  /**
+   * TRUE when this row was read WITHOUT its authoring material.
+   *
+   * The app's screens print a name, a cover, the durations and the tags; the
+   * timelines, the Studio sessions, the asset map and the parsed documents
+   * are the console's business. Reading all of it for every protocol on
+   * every app load is what made the catalogue take twenty seconds to appear,
+   * so the app reads the columns it renders and the row says so.
+   *
+   * It exists to be REFUSED, not to be inspected: every catalog write is a
+   * full-row upsert, so saving one of these rows would blank the material it
+   * never carried. See `assertFullRow` below.
+   */
+  light?: true
+}
+
+/**
+ * Refuse to write a row that was read without its authoring material.
+ *
+ * CLAUDE.md is binding: publishing or editing one time signature must never
+ * disturb the others. A light row carries no timeline and no Studio session
+ * for ANY duration, and `saveProtocol` sends every column — so this is the
+ * difference between a slow catalogue and a deleted one. The console never
+ * holds a light row (it reads `listProtocolsFull`, and one protocol at a time
+ * through `findProtocol`); this is the guard that keeps that true.
+ */
+export function assertFullRow(p: Pick<CatalogProtocol, 'code' | 'light'>): void {
+  if (!p.light) return
+  throw new Error(
+    `${p.code}: questa riga è stata letta senza il materiale di authoring (timeline, sessioni Studio, documenti). `
+    + 'Salvarla cancellerebbe quel materiale. Rileggi il protocollo dal catalogo (findProtocol) e salva quello.',
+  )
 }
 
 /* ======================================================== time signatures ==

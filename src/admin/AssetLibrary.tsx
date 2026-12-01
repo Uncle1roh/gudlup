@@ -75,7 +75,9 @@ export function AssetLibrary({ actor }: { actor: string }) {
   useEffect(() => {
     if (hasSupabaseEnv()) void refresh()
     else { setError('La libreria audio legge da Supabase Storage — in modalità mock non esiste alcun bucket. Imposta VITE_SUPABASE_URL / _ANON_KEY.'); setAssets([]) }
-    void dp.listProtocols().then((ps) => {
+    /* The FULL rows: this screen needs the datasheet and the spec to know
+       which protocols can be mapped at all, and the asset map to edit. */
+    void dp.listProtocolsFull().then((ps) => {
       setAllProtocols(ps)
       const mappable = ps.filter((p) => p.datasheet || p.spec)
       setProtocols(mappable)

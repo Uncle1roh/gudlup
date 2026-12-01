@@ -35,9 +35,18 @@ function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T> {
   return { ...state, refetch: load }
 }
 
+/** The catalogue as the APP reads it: names, covers, durations, tags. No
+    timelines, no Studio sessions, no parsed documents — see `listProtocols`
+    in data/provider.tsx. Rows from here cannot be saved back. */
 export function useProtocols() {
   const dp = useDataProvider()
   return useAsync<CatalogProtocol[]>(() => dp.listProtocols(), [dp])
+}
+/** The catalogue WITH its authoring material, for the console screens whose
+    job is that material — the protocol list and the Asset Library. */
+export function useProtocolsFull() {
+  const dp = useDataProvider()
+  return useAsync<CatalogProtocol[]>(() => dp.listProtocolsFull(), [dp])
 }
 export function useCompanies() {
   const dp = useDataProvider()
