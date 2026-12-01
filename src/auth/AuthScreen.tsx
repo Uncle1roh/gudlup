@@ -22,8 +22,10 @@ import { navigate, noteArrival, publicStage, R_LOGIN } from '../components/ambie
 
 /** Every field that can be missing, in the order the eye meets them — which
     is the order the button walks when it refuses. */
-type FieldKey = 'email' | 'password' | 'password2' | 'birth' | 'country' | 'name' | 'crp' | 'companyCode' | 'addressedAs'
-const FIELD_ORDER: FieldKey[] = ['email', 'password', 'password2', 'birth', 'country', 'name', 'crp', 'companyCode', 'addressedAs']
+/* No 'crp': the registration number is asked once, on the professional
+   screen behind this door (workspace/Onboarding.tsx, TH-ON-1). */
+type FieldKey = 'email' | 'password' | 'password2' | 'birth' | 'country' | 'name' | 'companyCode' | 'addressedAs'
+const FIELD_ORDER: FieldKey[] = ['email', 'password', 'password2', 'birth', 'country', 'name', 'companyCode', 'addressedAs']
 
 /**
  * The shortest password this form will CHOOSE. Eight, which is the ordinary
@@ -126,7 +128,6 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
      own password twice to get in. */
   const [password2, setPassword2] = useState(demo ? 'demo' : '')
   const [name, setName] = useState(demo && isB2b ? 'Dra. Helena Costa' : '')
-  const [crp, setCrp] = useState(demo && isB2b ? 'CRP 04/45821' : '')
   const [companyCode, setCompanyCode] = useState('')
 
   /* ---- an invitation opens the form already filled in --------------------
@@ -255,7 +256,6 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
         }
         await auth.signUp(email.trim(), password, role, {
           name: name.trim() || undefined,
-          crp: crp.trim() || undefined,
           // uppercase: the company row IS the code, and "acme-2026-9c" is not
           // the same primary key as the one the admin console minted
           companyId: normalizeCode(companyCode) || undefined,
@@ -543,7 +543,8 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
     else if (unsupported) problems.country = m('ONB-1.4')
     if (asTherapist) {
       if (!name.trim()) problems.name = t('Enter your full name.')
-      if (!crp.trim()) problems.crp = t('Enter your registration number.')
+      /* The registration number is asked on TH-ON-1 and only there — see
+         the note where the field used to be. */
     } else if (asCompany) {
       // an HR account with no company has no company panel to open
       if (!companyCode.trim()) problems.companyCode = t('Enter the company code.')
@@ -815,11 +816,22 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
                 value={name} ref={hold('name')} onChange={(e) => setName(e.target.value)} />
             ))}
             {bad('name') && <p className="auth__bad" role="alert">{bad('name')}</p>}
-            {labelled(hero, t('CRP / CFP registration'), (
-              <input className="auth__input" type="text" placeholder={hero ? '' : t('CRP / CFP registration')}
-                value={crp} ref={hold('crp')} onChange={(e) => setCrp(e.target.value)} />
-            ))}
-            {bad('crp') && <p className="auth__bad" role="alert">{bad('crp')}</p>}
+            {/* NO REGISTRATION NUMBER HERE. It was asked on this door and
+                asked again on the first screen behind it, and the two asked
+                for different things: this field took anything ("CRP
+                04/45821"), while the professional screen wants the digits
+                alone beside a region of its own, and validates them. So the
+                number a clinician typed at the door was in a shape no
+                reviewer could check, and was written to `therapists.crp`
+                before the real one arrived.
+
+                Reported as "the CRP number is asked already during the 2nd
+                screen of registration, so I would not ask it also during the
+                first Sign Up screen". It is asked once now, on the screen
+                that knows what to do with it (`workspace/Onboarding.tsx`,
+                TH-ON-1). The row is created with an empty `crp`, exactly as
+                it already was for anybody who left this field blank, and
+                `submitCredentials` fills it. */}
           </>}
           {signup && asCompany && <>
             {labelled(hero, t('Company code (required)'), (
@@ -1064,7 +1076,7 @@ function ToTheDoor({ to = R_LOGIN }: { to?: string }) {
 }
 
 export function AuthGate({ mode, allow, children }: { mode: GateMode; allow?: Role[]; children: ReactNode }) {
-  const { ready, user, role, deactivated, signOut, releaseHalfMadeAccount } = useAuth()
+  const { ready, user, role, deactivated, profileUnreachable, retryProfile, signOut, releaseHalfMadeAccount } = useAuth()
   const { t } = useI18n()
   /* Only for the "not set up yet" dead end below. */
   const [freeing, setFreeing] = useState(false)
@@ -1189,6 +1201,40 @@ export function AuthGate({ mode, allow, children }: { mode: GateMode; allow?: Ro
             {t('Continue')}
           </button>
           <button className="auth__toggle" onClick={() => void signOut()}>{t('Sign in with another account')}</button>
+        </div>
+      </div>
+    )
+  }
+
+  /* ---- signed in, and we could not ASK -----------------------------------
+
+     Before the no-profile screen below, because it is the one that was being
+     shown by mistake. Reported from a phone: "I was listening to a protocol
+     and the hotspot died… when I pressed play again it played a few seconds
+     and then it got me an error screen, something like Your account is not
+     configured."
+
+     Nothing was wrong with the account. The gate reads `profiles` to find
+     out what an account IS, and a failed read used to come back looking
+     exactly like an account with no row — so an offline tab was told it had
+     no profile, and offered a button that deletes the login.
+
+     A read that fails after a good one now keeps the answer it had, so a
+     session survives a blip without this screen appearing at all
+     (`auth/auth.tsx`). This is the other case: offline before the profile
+     was ever read. It says what happened, it asks again by itself when the
+     connection comes back, and it offers NOTHING destructive. */
+  if (profileUnreachable) {
+    return (
+      <div className={`auth${ground}`}>
+        <div className="auth__card">
+          <div className="auth__brand"><BrandLogo variant="green" /></div>
+          <h1 className="auth__title">{t('We cannot reach goodloop')}</h1>
+          <p className="auth__sub">
+            {t('You are signed in, but your connection dropped before we could open your app. It will open by itself as soon as you are back online.')}
+          </p>
+          <button className="auth__btn" onClick={() => retryProfile()}>{t('Try again')}</button>
+          <button className="auth__toggle" onClick={() => void signOut()}>{t('Sign out')}</button>
         </div>
       </div>
     )

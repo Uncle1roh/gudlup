@@ -839,6 +839,7 @@ export const PT: Record<string, string> = {
     'Não foi possível reproduzir o áudio gravado: você ouve o tapete sonoro.',
   'Phase {n}': 'Fase {n}',
   'Volume down': 'Diminuir o volume',
+  'Volume': 'Volume',
   'Volume up': 'Aumentar o volume',
   'Position in the session': 'Ponto da sessão',
   'Keep listening': 'Continuar ouvindo',
@@ -1077,6 +1078,10 @@ export const PT: Record<string, string> = {
   'This account belongs to {surface}.': 'Esta conta pertence a {surface}.',
   'Sign in with another account': 'Entrar com outra conta',
   'This account is not set up yet': 'Esta conta ainda não está configurada',
+  /* offline, antes de o perfil ter sido lido alguma vez (auth/auth.tsx) */
+  'We cannot reach goodloop': 'Não conseguimos falar com a goodloop',
+  'You are signed in, but your connection dropped before we could open your app. It will open by itself as soon as you are back online.':
+    'Você está conectado, mas a internet caiu antes de conseguirmos abrir o seu app. Ele abre sozinho assim que você voltar a ficar online.',
   'It has no profile, so it has no app to open. Ask the goodloop team to finish setting it up.':
     'Ela não tem perfil, então não tem um app para abrir. Peça à equipe goodloop para concluir a configuração.',
 

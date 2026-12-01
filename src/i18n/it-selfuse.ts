@@ -278,6 +278,7 @@ export const IT_SELF_USE: Record<string, string> = {
   'Breathe in…': 'Inspira…',
   'Phase {n}': 'Fase {n}',
   'Volume down': 'Abbassa il volume',
+  'Volume': 'Volume',
   'Volume up': 'Alza il volume',
   'Position in the session': 'Punto della sessione',
   'German': 'Tedesco',
@@ -535,6 +536,10 @@ export const IT_SELF_USE: Record<string, string> = {
   'This account belongs to {surface}.': 'Questo account appartiene a {surface}.',
   'Sign in with another account': 'Accedi con un altro account',
   'This account is not set up yet': 'Questo account non è ancora configurato',
+  /* offline, prima che il profilo sia mai stato letto (auth/auth.tsx) */
+  'We cannot reach goodloop': 'Non riusciamo a raggiungere goodloop',
+  'You are signed in, but your connection dropped before we could open your app. It will open by itself as soon as you are back online.':
+    'Hai effettuato l’accesso, ma la connessione è caduta prima che potessimo aprire la tua app. Si aprirà da sola appena tornerai online.',
   'It has no profile, so it has no app to open. Ask the goodloop team to finish setting it up.':
     'Non ha un profilo, quindi non ha un’app da aprire. Chiedi al team goodloop di completarne la configurazione.',
 

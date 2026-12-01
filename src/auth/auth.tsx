@@ -118,6 +118,29 @@ export interface AuthApi {
    * bounce somebody off their own app for a moment.
    */
   deactivated: boolean | null
+  /**
+   * THE PROFILE COULD NOT BE READ — and we never read it before.
+   *
+   * Reported from a session on a phone whose hotspot died: "it played a few
+   * seconds and then it got me an error screen, something like Your account
+   * is not configured". There was nothing wrong with the account. The gate
+   * asks `profiles` what this account IS, and a network error came back
+   * indistinguishable from "there is no such row" — so an offline tab was
+   * told it had no profile, and offered a button that DELETES the login to
+   * free the address again.
+   *
+   * Two states, and they need different words: an account with no profile
+   * (`role === null`, this false) cannot be placed and opens nothing; an
+   * account whose profile we could not reach (this true) is a connection
+   * that will come back.
+   *
+   * Null-safe to ignore: it is only ever true alongside a null `role`,
+   * because a read that fails after one succeeded keeps the answer it had.
+   */
+  profileUnreachable: boolean
+  /** Ask the profile again — the Try again button, and the browser's own
+      `online` event. */
+  retryProfile(): void
 }
 
 /** Thrown by `updatePassword` when the current password is not right. */
@@ -272,6 +295,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
      failed insert would hand the account a role it does not have in the
      database and let it into a surface it cannot read. */
   const createdRole = useRef<Role | null>(null)
+  /* The profile read failed and we have no role from an earlier one. Only
+     ever true with `role === null`: see `apply()`. */
+  const [unreachable, setUnreachable] = useState(false)
+  /* Bumping this re-runs the listener effect, which re-reads the profile.
+     The Try again button and the `online` event both turn it. */
+  const [retry, setRetry] = useState(0)
   /* True from the moment `auth.signUp` returns a session until the profile row
      either exists or has been rolled back. See `apply()`. */
   const signingUp = useRef(false)
@@ -284,15 +313,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     /** The account's role, from its profile row. A missing row is not an error
         to throw at a person: it resolves to null, and the gate then says the
         account has no surface yet instead of showing a failure. */
-    async function loadRole(uid: string): Promise<{ role: Role | null; active: boolean | null }> {
+    async function loadRole(uid: string): Promise<{ role: Role | null; active: boolean | null; reachable: boolean }> {
       /* `active` comes back with the role, in the one query the gate already
          waits for — an account that has been turned off must not get as far
          as a surface, and asking separately would mean a frame in which it
          had. */
       const { data, error } = await sb.from('profiles').select('role, active').eq('auth_uid', uid).maybeSingle()
-      if (error) return { role: null, active: null }
+      /* THE DIFFERENCE BETWEEN "no row" AND "no answer".
+         This used to return the same thing for both, and the gate has only
+         one reading of a null role: an account with no profile, which it
+         offers to delete. A dropped connection mid-session was shown that
+         screen. `reachable: false` is what keeps the two apart. */
+      if (error) return { role: null, active: null, reachable: false }
       const row = data as { role?: Role; active?: boolean } | null
       return {
+        reachable: true,
         role: (row?.role as Role | undefined) ?? null,
         /* No row is not "turned off": it is an account with no profile yet,
            which the gate already has its own answer for. */
@@ -309,7 +344,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
            the NEXT one. `toTheDoor()` clears it on the ordinary path; this
            covers the others. */
         clearIntended()
-        setUser(null); setRole(null); setDeactivated(null); setReady(true)
+        setUser(null); setRole(null); setDeactivated(null); setUnreachable(false); setReady(true)
         return
       }
       /* A sign-up is MID-FLIGHT, and this is its own SIGNED_IN event.
@@ -331,6 +366,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
          flight, in which case the session is already gone. */
       if (!active || signingUp.current) return
       setUser({ id: u.id, email: u.email ?? '' })
+      /* ---- THE READ FAILED ------------------------------------------------
+
+         Then nothing about this account has changed, and the last answer is
+         still the best one there is. Overwriting it with null is what put a
+         person who was mid-session on a hotspot that died in front of "this
+         account is not set up yet": the app was replaced wholesale because a
+         query timed out. A session survives a blip now; only an account that
+         has NEVER been read gets a screen of its own, and that screen says
+         what actually happened. */
+      if (!got.reachable) {
+        setUnreachable(role === null && createdRole.current === null)
+        setReady(true)
+        return
+      }
+      setUnreachable(false)
       setDeactivated(got.active === null ? null : !got.active)
       /* `createdRole` is read HERE, when the answer is used, not when the
          query was sent: whichever of the two finishes last is right, so the
@@ -347,8 +397,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       void apply(session?.user)
     })
-    return () => { active = false; sub.subscription.unsubscribe() }
-  }, [supa])
+    /* The connection came back. Nobody should have to find a button for
+       that — the question the app could not answer is asked again by
+       itself. */
+    const back = () => { void sb.auth.getSession().then(({ data }) => { void apply(data.session?.user) }) }
+    window.addEventListener('online', back)
+    return () => { active = false; sub.subscription.unsubscribe(); window.removeEventListener('online', back) }
+    /* `role` is read inside `apply` to decide whether a failed read has
+       anything to keep; it is deliberately NOT a dependency — re-subscribing
+       the auth listener on every role change would re-run the whole gate.
+       `retry` is, because that is what the Try again button turns. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supa, retry])
 
   const api = useMemo<AuthApi>(() => {
     if (!supa) {
@@ -367,8 +427,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return {
         ready: true, user, role, mode: 'demo',
-        /* A demo has no profiles table to be switched off in. */
+        /* A demo has no profiles table to be switched off in, and none to
+           be unreachable either. */
         deactivated: false,
+        profileUnreachable: false,
+        retryProfile: () => undefined,
         /* No mailbox, so no link, so never recovering. */
         recovering: false,
         async completeRecovery() { /* demo mode has no password to set */ },
@@ -403,6 +466,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       ready, user, role, mode: 'supabase',
       deactivated,
+      profileUnreachable: unreachable,
+      retryProfile: () => setRetry((n) => n + 1),
       recovering,
       async completeRecovery(next: string) {
         /* No `current` here, and that is the whole point: the person proved
@@ -586,7 +651,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw error
       },
     }
-  }, [supa, ready, user, role])
+    /* `deactivated` and `unreachable` are read above and are deliberately
+       here: both are set in the same pass as `ready`, but a SECOND failure
+       (the connection dropped again, after a good read) changes only
+       `unreachable`, and the gate has to see it. */
+  }, [supa, ready, user, role, deactivated, unreachable])
 
   return <AuthCtx.Provider value={api}>{children}</AuthCtx.Provider>
 }
