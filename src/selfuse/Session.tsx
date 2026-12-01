@@ -697,12 +697,39 @@ function ImmersiveSession({
     armFade()
   }
 
+  /* ---- WHAT THOSE TWO BUTTONS DO --------------------------------------
+
+     Asked after a walkthrough: "I'm just thinking whether the buttons − and
+     + left and right of the play are clear about what they should achieve
+     and useful to the user (isn't it simpler to change the volume with the
+     actual buttons of the device?)".
+
+     Half of that is a product decision and is the POs' and Giampiero's to
+     take. The other half is a defect and is answered here: a bare − and a
+     bare + beside a play button say nothing about WHICH quantity they
+     change — skip, speed and loudness are all plausible, and the only thing
+     on the screen that said "volume" was an `aria-label` nobody sees. They
+     are speakers now, and the level shows itself for a moment when it
+     moves, so one press tells you what the pair is for.
+
+     Why an in-app volume exists at all, next to the phone's own keys: this
+     player mixes its own tracks, and the engine's gain is not the device's
+     output. A phone in a pocket for twenty-four minutes cannot be reached
+     either. Neither of those makes a slider wrong — that is the open
+     question. */
+  const [volShown, setVolShown] = useState(false)
+  const volTimer = useRef<number | null>(null)
+  useEffect(() => () => { if (volTimer.current) window.clearTimeout(volTimer.current) }, [])
+
   function nudgeVolume(delta: number) {
     setVolume((v) => {
       const next = Math.min(1, Math.max(0, Number((v + delta).toFixed(2))))
       playerRef.current?.setVolume(next)
       return next
     })
+    setVolShown(true)
+    if (volTimer.current) window.clearTimeout(volTimer.current)
+    volTimer.current = window.setTimeout(() => setVolShown(false), 1600)
     armFade()
   }
 
@@ -853,13 +880,22 @@ function ImmersiveSession({
               <div className="hud__knob" style={{ '--pos': `${pct}%` } as CSSProperties} aria-hidden="true" />
             </div>
 
+            {/* The level, only while it is moving. It is also the only
+                thing on this screen that names the quantity those two
+                buttons change. */}
+            <div className={`hud__vol${volShown ? ' is-on' : ''}`} aria-hidden="true">
+              <Icon name="volumeDown" size={15} />
+              <span>{t('Volume')} {Math.round(volume * 100)}%</span>
+            </div>
+
             <div className="hud__controls">
             <button
               className="hud__btn"
               onClick={(e) => { e.stopPropagation(); nudgeVolume(-0.1) }}
               aria-label={t('Volume down')}
+              title={t('Volume down')}
             >
-              −
+              <Icon name="volumeDown" size={22} />
             </button>
             <button
               className="hud__btn hud__btn--play"
@@ -872,8 +908,9 @@ function ImmersiveSession({
               className="hud__btn"
               onClick={(e) => { e.stopPropagation(); nudgeVolume(0.1) }}
               aria-label={t('Volume up')}
+              title={t('Volume up')}
             >
-              +
+              <Icon name="volumeUp" size={22} />
             </button>
             </div>
           </div>

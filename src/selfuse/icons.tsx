@@ -61,6 +61,9 @@ export type IconName =
   | 'lock'
   /* the mood pill, and the Loops rail */
   | 'glasses' | 'trophy'
+  /* the player's two volume keys — they were a bare − and a bare + beside
+     the play button, which reads as skip or speed as readily as loudness */
+  | 'volumeDown' | 'volumeUp'
 
 const PATHS: Record<IconName, JSX.Element> = {
   /* graphic_eq — the app's own subject: sound. */
@@ -447,6 +450,18 @@ const PATHS: Record<IconName, JSX.Element> = {
   loop: (<>
       <ellipse cx="12" cy="12" rx="8.5" ry="4.2" transform="rotate(-30 12 12)" />
       <ellipse cx="12" cy="12" rx="8.5" ry="4.2" transform="rotate(30 12 12)" />
+    </>),
+  /* A speaker, and the sign of what the button does to it. One wave on the
+     quieter one, two on the louder, so the pair is legible as loudness
+     without reading the label. */
+  volumeDown: (<>
+      <path d="M4 9.5h3L11 6v12l-4-3.5H4z" />
+      <path d="M15 12h4.5" />
+    </>),
+  volumeUp: (<>
+      <path d="M4 9.5h3L11 6v12l-4-3.5H4z" />
+      <path d="M14.6 9.6a3.6 3.6 0 0 1 0 4.8" />
+      <path d="M17.4 7.3a7 7 0 0 1 0 9.4" />
     </>),
 }
 

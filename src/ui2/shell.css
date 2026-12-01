@@ -1099,6 +1099,63 @@ html[data-mood-set='dark'] .gl-root {
 }
 .gl-root .chip[aria-pressed='true'] .chip__hint { color: var(--act-fg); opacity: 0.74; }
 
+/* --- a length is the START, and it has to look like one ------------------
+
+   Reported after a walkthrough: "it's really not intuitive that to proceed
+   you should click on one of the 3 buttons. The buttons are small, they are
+   pale and almost transparent, it seems as if it wanted to show that the
+   option is not present, like when a button is very pale."
+
+   Exactly right, and it was this sheet's fault. The Studio skin has drawn
+   these three in solid cream since the day they stopped being filters
+   (`selfuse-studio.css`, "a length is the start"); this surface never got
+   the rule, so `.chip--start` fell back to `.gl-root .chip` — a frosted
+   pill with a hairline border, which is this app's vocabulary for a FILTER
+   you have not chosen. The one action on the screen was wearing the costume
+   of an unselected option.
+
+   So: the same cream, the weight of an action, and big enough to be the
+   obvious next thing on a photograph. Three of them share the row and each
+   is as wide as its name needs (the Studio sheet's comment explains why
+   fixed thirds broke "Standard" on a 360px phone). */
+.gl-root .chip-row--start { gap: 10px; }
+.gl-root .chip--start {
+  /* 104px, not a third and not 150: three of them fit across a 360px
+     phone with the gutter this screen keeps, and each is still as wide as
+     its own name — a fixed third broke “Padrão” / “Standard” in the
+     middle of the word, which is the measurement the Studio sheet already
+     records. Narrower than that they wrap rather than squeeze, because a
+     label does not break. */
+  flex: 1 1 104px;
+  /* NO `min-width: 0`. A flex item's automatic minimum is its content, and
+     these labels do not break — so without it three of them SHRANK below
+     their own words on a 360px phone and spilled off the right of the
+     screen, taking the title's line with them. With it, the row wraps
+     instead, which is the behaviour this basis was measured for. */
+  min-height: 62px;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  padding: 13px 18px;
+  border-radius: 18px;
+  /* Cream, not `--act-bg`: this screen is white type on a darkened
+     photograph, and the surface's own action colour is a near-black that
+     would disappear into it. Measured against the darkest corner of the
+     covers in `public/media`, cream on that ground is the only fill here
+     that reads as a button at a glance. */
+  background: #faf8df;
+  border-color: transparent;
+  color: #15211f;
+  /* A blur behind an opaque fill is paint for nothing. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 10px 26px rgba(3, 11, 10, 0.26);
+}
+.gl-root .chip--start .chip__label { font-size: 17px; font-weight: 600; color: inherit; white-space: nowrap; }
+.gl-root .chip--start .chip__hint { font-size: 13px; font-weight: 500; color: rgba(21, 33, 31, 0.68); }
+.gl-root .chip--start:hover { background: #fffef0; }
+.gl-root .chip--start:active { transform: scale(0.985); }
+
 /* Primary buttons inside the leftover blocks: the surface's, not the old
    bottle green. */
 .gl-root .btn--primary {
@@ -1514,7 +1571,9 @@ html.gl2[data-ground='light'] .stereo2-btn.is-failed { color: #8f2f2f; }
 .gl-root .sess-full__eyebrow { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; margin: 0; }
 .gl-root .sess-full__expect { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 20px; opacity: 0.9; }
 .gl-root .sess-full__note { font-size: 14px; opacity: 0.8; }
-.gl-root .sess-full__label { font-size: 14px; font-weight: 500; margin-top: 6px; }
+/* The line that introduces those three. It was lighter and smaller than the
+   body copy above it, which is backwards: it is the instruction. */
+.gl-root .sess-full__label { font-size: 15px; font-weight: 600; margin-top: 10px; }
 
 /* --------------------------------------------------- the phone's faces ---
    Five taps instead of a pad. Inside the white popover, so the colours are

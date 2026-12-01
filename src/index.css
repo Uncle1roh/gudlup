@@ -419,6 +419,24 @@ h2.display { font-size: clamp(24px, 7vw, 30px); }
 .hud__top { display: flex; justify-content: space-between; align-items: center; color: rgba(255,255,255,0.8); }
 .hud__phase { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
 .hud__time { font-variant-numeric: tabular-nums; font-size: 15px; }
+/* The level, shown for a moment when it moves (selfuse/Session.tsx). It is
+   what tells somebody that the two round buttons beside play are loudness
+   and not skipping — a bare − and + had only an `aria-label` to say so. */
+.hud__vol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 20px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.86);
+  opacity: 0;
+  transition: opacity 220ms var(--ease);
+  pointer-events: none;
+}
+.hud__vol.is-on { opacity: 1; }
 .hud__controls { display: flex; gap: 14px; justify-content: center; align-items: center; }
 .hud__btn {
   width: 64px; height: 64px; border-radius: 50%;
