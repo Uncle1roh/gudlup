@@ -24,7 +24,14 @@ const store = new Map<string, string>()
 async function run() {
   const dp = createMockProvider()
   const w = await dp.getWallet()
-  assert(w.loops > 0 && w.minutesMonth > 0, `the demo opens with Loops (${w.loops}) and time given this month (${w.minutesMonth} min)`)
+  /* LIFETIME, not this month. The demo's sixteen sessions are dated in days
+     before today, so on the FIRST of a month none of them is in it and this
+     assertion failed every 1st — on a product that is deliberately right
+     about exactly that: the Benefits tab leads with the month while there is
+     a month to lead with, and with the whole of what somebody has given
+     before that (POs, 2026-11-06, `selfuse/BenefitsTab.tsx`). What the demo
+     owes a walkthrough is a lived-in app, which is what is asserted here. */
+  assert(w.loops > 0 && w.minutesTotal > 0, `the demo opens with Loops (${w.loops}) and time given (${w.minutesTotal} min)`)
   const ledger = await dp.listLoopsLedger()
   assert(ledger.some((e) => e.entryType === 'earn_company_multiplier'), 'the demo company’s multiplier shows in the history')
   const ach = await dp.listMyAchievements()
