@@ -8,6 +8,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useDataProvider } from '../data/provider'
+/* Shared with the therapist's first-time registration, which asks for the
+   same photograph (components/cropResize.ts). */
+import { cropResize } from './cropResize'
 
 interface AvatarUploadProps {
   /** Diameter in px. */
@@ -19,34 +22,6 @@ interface AvatarUploadProps {
   /** Read-only display (no upload affordance). */
   readOnly?: boolean
   title?: string
-}
-
-/** Center-crop to a square and resize to 512 px, encoded as JPEG. */
-async function cropResize(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file)
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const el = new Image()
-      el.onload = () => res(el)
-      el.onerror = () => rej(new Error('Could not read the image'))
-      el.src = url
-    })
-    const side = Math.min(img.naturalWidth, img.naturalHeight)
-    const sx = (img.naturalWidth - side) / 2
-    const sy = (img.naturalHeight - side) / 2
-    const out = Math.min(512, side)
-    const canvas = document.createElement('canvas')
-    canvas.width = out
-    canvas.height = out
-    const ctx = canvas.getContext('2d')!
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out)
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.86))
-    if (!blob) throw new Error('Could not encode the image')
-    return blob
-  } finally {
-    URL.revokeObjectURL(url)
-  }
 }
 
 export function AvatarUpload({ size = 52, fallback = '🙂', className = '', readOnly = false, title }: AvatarUploadProps) {

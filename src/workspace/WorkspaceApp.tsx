@@ -164,7 +164,7 @@ function useConsolePhoto(): void {
 function WorkspaceGate({ demoSeconds = null }: WorkspaceAppProps) {
   const { t } = useI18n()
   const dp = useDataProvider()
-  const { user } = useAuth()
+  const { user, signOut } = useAuth()
   /* No backend = the demo caseload, because otherwise nothing past this screen
      is reachable. With one, the roster is the server's answer and it starts
      empty rather than borrowed from a fictional colleague. */
@@ -250,6 +250,10 @@ function WorkspaceGate({ demoSeconds = null }: WorkspaceAppProps) {
                 : t('Confirming your registration…')}
             </p>
             {credErr && <button className="w-btn w-btn--primary w-btn--block" onClick={loadCred}>{t('Try again')}</button>}
+            {/* The same dead end the verification screen had: every route
+                comes back here, and without this the only way out is the
+                browser's. */}
+            {credErr && <button className="w-btn w-btn--ghost w-btn--block" onClick={() => void signOut()}>{t('Sign out')}</button>}
           </div>
         </div>
       </WithHelp>

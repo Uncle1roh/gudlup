@@ -29,13 +29,16 @@
    act it records was real.
    ============================================================================ */
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { cropResize } from '../components/cropResize'
+import { useBackgrounds } from '../app/backgrounds'
 import { useLegal } from '../legal/LegalContext'
 import { HelpNowButton } from '../legal/HelpNow'
 import { legalDoc, blocksFor } from '../legal/corpus'
 import { LEGAL_VERSION } from '../legal/types'
 import { useI18n } from '../i18n'
 import { useDataProvider } from '../data/provider'
+import { useAuth } from '../auth/auth'
 import { uploadCredentialDoc, type CredentialDoc } from '../b2b/credentials'
 import type { Therapist } from '../b2b/data'
 import type { TherapistAccount } from './data'
@@ -89,11 +92,31 @@ export function TherapistOnboarding({ account, cred, onSubmit, onCredChanged, on
   return <WithHelp><SandboxIntro onFinish={onFinish} /></WithHelp>
 }
 
-/** Help now on the first-time screens too (CRS-01): every screen, not only
-    the ones behind the gate. */
+/**
+ * Help now on the first-time screens too (CRS-01): every screen, not only
+ * the ones behind the gate.
+ *
+ * …AND THE DOOR'S OWN SURFACE. These four screens are the only thing a
+ * clinician sees between registering and being let in, and they were the
+ * pale card the console was built on before it went cream — a different
+ * product from the photograph they had just signed up on. Reported as "the
+ * second screen for therapists, I would put the same dark tint and the same
+ * woman with fire background. Now it seems to still be the 'old' version of
+ * the app."
+ *
+ * So they stand on the same picture the door does — the one the commercial
+ * console sets (console → Sfondi), not a file named in a stylesheet — and
+ * the dark token set comes with it (`ui2/workspace2.css`). The console
+ * BEHIND them is untouched: it is cream by decision, and a clinician at
+ * work is not at a door.
+ */
 export function WithHelp({ children }: { children: React.ReactNode }) {
+  const photo = useBackgrounds().landing
   return (
-    <div className="w-authwrap">
+    <div
+      className="w-authwrap w-authwrap--door"
+      style={{ '--w-door-photo': `url("${photo}")` } as CSSProperties}
+    >
       <div className="w-auth__help"><HelpNowButton variant="inline" /></div>
       {children}
     </div>
@@ -116,6 +139,33 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
   const [certificate, setCertificate] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [sendErr, setSendErr] = useState<string | null>(null)
+  /* ---- THE PROFILE PHOTO, WHICH WAS NEVER SAVED ------------------------
+
+     This field was required, and what it kept was a base64 data URL in the
+     local workspace store — this browser's own localStorage. Nothing
+     uploaded it: a reviewer never saw it, and a person booking a session
+     saw the clinician's initials. Spotted in a walkthrough as "no need for
+     photo yet, since it's not even saved yet".
+
+     Worse than not saving: the data URL was the WHOLE original file, so a
+     photograph off a phone was a 16 MB string going into a 5 MB store —
+     which throws, and takes the rest of the local account with it.
+
+     Now it is the same upload every other surface uses: centre-cropped to a
+     512px JPEG and written to the `avatars` bucket with the profile row
+     pointing at it (`setMyAvatar`), which is what the booking screens read.
+     The data URL is gone; the preview below is an object URL that lives as
+     long as this screen. */
+  const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null)
+  const [photoWarn, setPhotoWarn] = useState<string | null>(null)
+  /* A photograph may already be there — this screen is reachable again after
+     a rejected submission, and the workspace header can set one too. */
+  const [savedPhoto, setSavedPhoto] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    void dp.getMyAvatarUrl().then((u) => { if (alive) setSavedPhoto(u) }).catch(() => undefined)
+    return () => { alive = false }
+  }, [dp])
   /* M2R-01/03/04: which body, where they practise from, and their cover. The
      attestation is a statement the professional makes, recorded with a date;
      booking is blocked where it is missing. */
@@ -133,6 +183,19 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
     try {
       const docs: CredentialDoc[] = [...cred.documents]
       if (certificate) docs.push(await uploadCredentialDoc(certificate))
+      /* The photograph goes with the documents, and a failure here does NOT
+         stop the registration: the credentials are what a reviewer needs,
+         and the picture can be set from the workspace header afterwards.
+         What it must not do is fail silently, which is how it behaved for
+         as long as it was not uploaded at all. */
+      if (photo) {
+        try {
+          await dp.setMyAvatar(await cropResize(photo.file))
+          setPhotoWarn(null)
+        } catch {
+          setPhotoWarn(t('Your registration was sent, but the photo could not be saved. You can add it later from your profile.'))
+        }
+      }
       /* The registration number the reviewer checks. The local account calls it
          a licence; the therapists row calls it `crp`. Same number. */
       await dp.submitCredentials(String(form.licenceNumber ?? account.licenceNumber ?? ''), docs)
@@ -155,7 +218,6 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
     licenceRegion: account.licenceRegion || '',
     glcpNumber: account.glcpNumber,
     certificateName: account.certificateName ?? '',
-    photoDataUrl: account.photoDataUrl,
   })
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const photoRef = useRef<HTMLInputElement>(null)
@@ -174,7 +236,7 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
   }
   if (!form.glcpNumber.trim()) errors.glcpNumber = t('Required')
   if (!form.certificateName) errors.certificateName = t('Upload your professional certificate')
-  if (!form.photoDataUrl) errors.photoDataUrl = t('A photo is shown to patients during booking')
+  if (!photo && !savedPhoto) errors.photo = t('A photo is shown to patients during booking')
 
   const valid = Object.keys(errors).length === 0
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
@@ -183,9 +245,10 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
 
   function readPhoto(file: File | undefined) {
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => set({ photoDataUrl: String(reader.result) })
-    reader.readAsDataURL(file)
+    setPhoto((prev) => {
+      if (prev) URL.revokeObjectURL(prev.preview)
+      return { file, preview: URL.createObjectURL(file) }
+    })
   }
 
   return (
@@ -234,19 +297,27 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
               <option value="IT">{t('Italy')}</option>
             </select>
           </Field>
-          <Field label={t('Professional indemnity insurance')} hint={t('expiry date and policy reference')}>
+          {/* TWO FIELDS, EACH WITH ITS OWN LABEL. They were one — a date
+              input and a text input under the single heading "Professional
+              indemnity insurance" — so the date carried no label of its own
+              and the only other date on this registration is the one the
+              door asks for. Read in a walkthrough as the birthday being
+              asked twice. A date field says which date it wants. */}
+          <Field label={t('Insurance expiry date')} hint={t('your professional indemnity cover')}>
             <input className="w-input" type="date" value={insuranceExpires} onChange={(e) => setInsuranceExpires(e.target.value)} />
+          </Field>
+          <Field label={t('Insurer and policy number')}>
             <input className="w-input" value={insuranceRef} onChange={(e) => setInsuranceRef(e.target.value)} placeholder={t('insurer · policy number')} />
           </Field>
           <Field label={t('GLCP certification number')} hint={t('cross-validated with the training platform')} error={err('glcpNumber')}>
             <input className="w-input" value={form.glcpNumber} onChange={(e) => set({ glcpNumber: e.target.value })} onBlur={() => blur('glcpNumber')} />
           </Field>
-          <Field label={t('Profile photo')} hint={t('shown to patients during booking · 400×400 min')} error={err('photoDataUrl')}>
+          <Field label={t('Profile photo')} hint={t('shown to patients during booking · 400×400 min')} error={err('photo')}>
             <div className="w-upload">
-              {form.photoDataUrl && <img className="w-upload__thumb" src={form.photoDataUrl} alt="" />}
+              {(photo?.preview ?? savedPhoto) && <img className="w-upload__thumb" src={photo?.preview ?? savedPhoto ?? ''} alt="" />}
               <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => readPhoto(e.target.files?.[0])} />
               <button className="w-btn w-btn--ghost" onClick={() => photoRef.current?.click()}>
-                {form.photoDataUrl ? t('Change photo') : t('Upload')}
+                {photo || savedPhoto ? t('Change photo') : t('Upload')}
               </button>
             </div>
           </Field>
@@ -283,6 +354,7 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
         </div>
 
         {sendErr && <p className="w-small w-err">{sendErr}</p>}
+        {photoWarn && <p className="w-small w-err">{photoWarn}</p>}
         <button
           className="w-btn w-btn--primary w-btn--block"
           disabled={!valid || sending || !attested || !form.licenceRegion}
@@ -307,9 +379,15 @@ function VerificationPending({ account, cred, onCredChanged }: {
 }) {
   const { t } = useI18n()
   const dp = useDataProvider()
+  const { signOut } = useAuth()
   const [extra, setExtra] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  /* SOMETHING HAPPENED. Reported as "when I upload, nothing changes": the
+     document did arrive and did appear in the list below, but the screen
+     said the same words before and after, so there was no way to tell the
+     upload from a no-op. */
+  const [sent, setSent] = useState(false)
 
   async function resubmit() {
     if (!extra) return
@@ -319,6 +397,7 @@ function VerificationPending({ account, cred, onCredChanged }: {
       const doc = await uploadCredentialDoc(extra)
       await dp.submitCredentials(cred.crp, [...cred.documents, doc])
       setExtra(null)
+      setSent(true)
       onCredChanged()
     } catch (e) {
       setErr((e as Error).message)
@@ -365,11 +444,37 @@ function VerificationPending({ account, cred, onCredChanged }: {
           </ul>
         )}
 
+        {/* IT ARRIVED. Said once, after an upload, and it says the thing a
+            person on this screen wants to know: whether anything else is
+            owed of them. */}
+        {sent && (
+          <p className="w-small w-ok" role="status">
+            {t('Document received. There is nothing else for you to do — we will write to you.')}
+          </p>
+        )}
+
         {/* Adding a document is possible in every un-approved state: waiting,
             sent back for more, or refused. There is nothing else to do here,
-            and making someone wait to be allowed to answer helps no one. */}
+            and making someone wait to be allowed to answer helps no one.
+
+            WHAT CHANGED: while the status is only "pending" this is no
+            longer presented as something being asked for. Reported as "I
+            find it strange that I have the confirmation already in the same
+            page where I'm still asked for the documents" — and that was a
+            fair reading of a page whose primary button said Submit under a
+            heading that said the review was under way. The upload is
+            secondary while nothing is owed, and primary the moment a
+            reviewer has asked for something. */}
+        <p className="w-small">
+          {cred.status === 'pending'
+            ? t('Nothing is needed from you right now. If somebody at goodloop has asked you for another document, you can add it here.')
+            : t('Add the document the reviewer asked for.')}
+        </p>
         <label className="w-btn w-btn--ghost w-filebtn">
-          {extra?.name ?? t('Upload document')}
+          {/* "Enviar documento" over a button that says "Enviar o
+              documento" is one sentence twice. This one only CHOOSES the
+              file; the one below sends it. */}
+          {extra?.name ?? t('Choose file')}
           <input
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
@@ -378,13 +483,31 @@ function VerificationPending({ account, cred, onCredChanged }: {
           />
         </label>
         {err && <p className="w-small w-err">{err}</p>}
-        <button className="w-btn w-btn--primary w-btn--block" disabled={!extra || sending} onClick={() => void resubmit()}>
-          {sending ? t('Sending…') : t('Submit')}
+        <button
+          className={`w-btn w-btn--block${cred.status === 'pending' ? ' w-btn--ghost' : ' w-btn--primary'}`}
+          disabled={!extra || sending}
+          onClick={() => void resubmit()}
+        >
+          {sending ? t('Sending…') : t('Send the document')}
         </button>
 
         <p className="w-small">
           {t('A reviewer at goodloop decides this. You will not see patients until they do.')}
         </p>
+
+        {/* THE WAY OUT. Reported as "I am stuck at Verificação em andamento,
+            and if I do refresh, back, or input a different URL, I'm always
+            brought back there… I find it strange that there is no button to
+            close this chapter and be sure that you did everything."
+
+            Being brought back here is correct — an unverified account has no
+            workspace to open, and that is the one property this screen
+            exists to hold. Having no way to LEAVE was not: the only exits
+            were the browser's. So the chapter closes here, with the two
+            sentences above saying that nothing is outstanding, and this. */}
+        <button className="w-btn w-btn--ghost w-btn--block" onClick={() => void signOut()}>
+          {t('Sign out')}
+        </button>
       </div>
     </div>
   )

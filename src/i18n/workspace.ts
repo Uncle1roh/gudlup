@@ -476,6 +476,29 @@ const ROWS: Row[] = [
 
   /* ---- first-time flow --------------------------------------------------- */
   ['Required', 'Obbligatorio', 'Obrigatório'],
+  /* the insurance pair, each with its own label: one unlabelled date field
+     beside the date of birth asked at the door read as the same question
+     twice (workspace/Onboarding.tsx) */
+  ['Insurance expiry date', 'Scadenza dell’assicurazione', 'Vencimento do seguro'],
+  ['your professional indemnity cover',
+   'la tua copertura di responsabilità professionale',
+   'sua cobertura de responsabilidade profissional'],
+  ['Insurer and policy number', 'Assicuratore e numero di polizza', 'Seguradora e número da apólice'],
+  /* the photograph is uploaded now, and says so when it cannot be */
+  ['Your registration was sent, but the photo could not be saved. You can add it later from your profile.',
+   'La registrazione è stata inviata, ma la foto non è stata salvata. Puoi aggiungerla più tardi dal tuo profilo.',
+   'Seu cadastro foi enviado, mas a foto não foi salva. Você pode adicioná-la depois no seu perfil.'],
+  /* TH-ON-2: what an upload did, what is owed, and the way out */
+  ['Document received. There is nothing else for you to do — we will write to you.',
+   'Documento ricevuto. Non devi fare altro: ti scriviamo noi.',
+   'Documento recebido. Você não precisa fazer mais nada — nós entraremos em contato.'],
+  ['Nothing is needed from you right now. If somebody at goodloop has asked you for another document, you can add it here.',
+   'Per ora non serve nulla da parte tua. Se qualcuno di goodloop ti ha chiesto un altro documento, puoi aggiungerlo qui.',
+   'No momento não precisamos de nada de você. Se alguém da goodloop pediu outro documento, você pode enviá-lo aqui.'],
+  ['Add the document the reviewer asked for.',
+   'Aggiungi il documento che ti è stato chiesto.',
+   'Envie o documento que foi solicitado.'],
+  ['Send the document', 'Invia il documento', 'Enviar o documento'],
   ['Enter the email on your GLCP certificate', 'Inserisci l’email del tuo certificato GLCP', 'Informe o e-mail do seu certificado GLCP'],
   ['Upload your professional certificate', 'Carica il tuo certificato professionale', 'Envie seu certificado profissional'],
   ['A photo is shown to patients during booking', 'Ai pazienti viene mostrata una foto durante la prenotazione', 'Uma foto é mostrada aos pacientes durante o agendamento'],

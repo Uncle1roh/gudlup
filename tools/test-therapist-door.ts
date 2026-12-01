@@ -1,0 +1,125 @@
+/* ============================================================================
+   The clinician's first four screens
+
+   Four things reported from one walkthrough, and they are all on the way in:
+
+     · "The CRP number is asked already during the 2nd screen of
+        registration. So i would not ask it also during the first Sign Up
+        screen 'Sou terapeuta'." — and the two asked for different shapes of
+        the same number, so what was typed at the door could not be checked
+        by a reviewer at all.
+     · "The second screen for therapists, I would put the same dark tint and
+        the same woman with fire background. Now it seems to still be the
+        'old' version of the app."
+     · "Same for birthday, we are asking it twice." — the only other date on
+        that screen was an insurance expiry with no label of its own, under a
+        heading about insurance. A date field says which date it wants.
+     · "no need for photo yet, since it's not even saved yet" — exactly
+        right, and worse than it sounds: the photograph was a base64 data URL
+        in this browser's local store. A reviewer never saw it and a person
+        booking a session saw initials.
+
+   Run: npx esbuild tools/test-therapist-door.ts --bundle --platform=node \
+          --format=cjs --define:import.meta.env='{}' --outfile=<tmp>/td.cjs \
+        && node <tmp>/td.cjs                                                */
+
+import { readFileSync } from 'node:fs'
+
+let pass = 0
+const fails: string[] = []
+function ok(cond: unknown, what: string): void {
+  if (cond) { pass += 1; console.log('ok  :', what) } else { fails.push(what); console.log('FAIL:', what) }
+}
+
+/** Comments quote the copy they explain, so a plain search would pass on the
+    explanation of a field that is gone. */
+function code(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '')
+}
+
+const door = code(readFileSync('src/auth/AuthScreen.tsx', 'utf8'))
+const onb = readFileSync('src/workspace/Onboarding.tsx', 'utf8')
+const onbCode = code(onb)
+const css = readFileSync('src/ui2/workspace2.css', 'utf8')
+
+/* ------------------------------------------- asked once, not twice ------ */
+console.log('\n--- the registration number ---')
+
+ok(!/CRP \/ CFP registration/.test(door), 'the door no longer asks for a registration number')
+ok(!/setCrp/.test(door), '…and keeps no state for one')
+ok(!/'crp'/.test(door), '…and it is not one of the fields the button can scroll to')
+ok(!/crp: crp\.trim\(\)/.test(door), '…and nothing is sent with the sign-up')
+/* It is still asked — once, on the screen that validates it and asks for the
+   region beside it. */
+ok(/CRP registration number/.test(onbCode), 'the professional screen asks for it')
+ok(/isBareRegistrationNumber\(form\.licenceNumber\)/.test(onbCode), '…and checks its shape')
+ok(/CRP region/.test(onbCode), '…beside the region, which is why the digits are asked alone')
+
+/* ------------------------------------------------- the photograph ------- */
+console.log('\n--- the profile photo is actually saved ---')
+
+ok(/cropResize/.test(onbCode), 'the picked file is cropped and encoded like every other avatar')
+ok(/dp\.setMyAvatar\(/.test(onbCode), '…and uploaded, which is what the booking screens read')
+ok(!/photoDataUrl/.test(onbCode), 'the base64 data URL is gone from the form')
+ok(!/readAsDataURL/.test(onbCode), '…and nothing reads the file into a string any more')
+ok(/getMyAvatarUrl\(\)/.test(onbCode), 'a photograph already on the server satisfies the field')
+ok(
+  /could not be saved/.test(onb),
+  'and a failed upload says so instead of losing the picture silently',
+)
+
+/* ------------------------------------------------- the two dates -------- */
+console.log('\n--- which date is being asked for ---')
+
+ok(/label=\{t\('Insurance expiry date'\)\}/.test(onbCode), 'the insurance date has a label of its own')
+ok(/label=\{t\('Insurer and policy number'\)\}/.test(onbCode), '…and the policy reference has another')
+ok(
+  !/hint=\{t\('expiry date and policy reference'\)\}/.test(onbCode),
+  'the one heading over two unlabelled inputs is gone',
+)
+ok(!/type="date"[\s\S]{0,200}type="date"/.test(onbCode), 'and there is only one date input on the screen')
+
+/* --------------------------------------------------- the way out -------- */
+console.log('\n--- the verification screen is not a dead end ---')
+
+const pending = onbCode.slice(onbCode.indexOf('function VerificationPending'), onbCode.indexOf('function Terms'))
+ok(pending.length > 0, 'the pending screen is where this suite looks for it')
+ok(/signOut\(\)/.test(pending), 'it can be left — every route came back to it and nothing offered a way out')
+ok(/setSent\(true\)/.test(pending), 'an upload is acknowledged')
+ok(/Document received/.test(pending), '…in words, because the screen said the same thing before and after')
+ok(
+  /Nothing is needed from you right now/.test(pending),
+  'and while a review is merely under way, the upload is not presented as something owed',
+)
+ok(
+  /cred\.status === 'pending' \? ' w-btn--ghost' : ' w-btn--primary'/.test(pending),
+  '…which is also why it stops being the primary button',
+)
+
+/* ------------------------------------------------- the same door -------- */
+console.log('\n--- the four screens stand on the door, not on the old console ---')
+
+ok(/useBackgrounds\(\)\.landing/.test(onbCode), "the picture is the door's own, set from the commercial console")
+ok(/'--w-door-photo'/.test(onbCode), '…handed to the stylesheet rather than named in it')
+ok(/w-authwrap--door/.test(onbCode), 'and the wrapper says which treatment it wants')
+
+const block = css.slice(css.indexOf('.w-authwrap--door {'))
+ok(block.length > 0, 'the treatment exists')
+ok(/--w-ink: #faf8df/.test(block), 'the dark token set comes with it, so every --w-* reader follows')
+ok(/--w-bg: transparent/.test(block), '…and the pale ground is not painted over the photograph')
+ok(/color-scheme: dark/.test(block), "the native date picker is drawn for a dark page, not a light one")
+ok(
+  /\.w-authwrap--door \.w-input \{[\s\S]{0,200}background: rgba\(4, 20, 14/.test(css),
+  'a field is a WELL, darker than the card — both read --w-surface, so without this a form is invisible boxes',
+)
+ok(
+  !/\.w-app \{[^}]*--w-ink: #faf8df/.test(css),
+  'and the console itself is untouched: it is cream by decision',
+)
+
+console.log(`\n${pass} assertions passed.`)
+if (fails.length) {
+  console.log(`${fails.length} FAILED:`)
+  for (const f of fails) console.log('  -', f)
+  process.exit(1)
+}

@@ -478,6 +478,9 @@ textarea.w-input, .w-notearea { max-width: none; }
 }
 .w-docs__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w-err { color: #a42a1c; }
+/* The token existed; the class did not, so `w-ok` printed in body ink —
+   which is how a confirmation reads as one more line of text. */
+.w-ok { color: var(--w-ok); }
 
 .w-vaswidget { display: flex; flex-direction: column; gap: 6px; padding: 11px 12px; border-radius: 9px; background: var(--w-bg); }
 .w-vaswidget__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

@@ -422,3 +422,89 @@
 .w-app .w-table td:last-child { padding-right: 18px; }
 .w-app .w-table th { padding-top: 14px; padding-bottom: 11px; }
 .w-app .w-table tbody tr:last-child td { border-bottom: 0; padding-bottom: 14px; }
+
+
+/* ---------------------------------- the four screens before the console ---
+
+   TH-ON-1 … TH-ON-4: registration, verification, the Professional Terms and
+   the sandbox note. They are a DOOR, not a workplace — the only thing a
+   clinician sees between signing up and being let in — and they were drawn
+   in the pale palette the console had before 2026-11-23, so arriving on
+   them from the photograph of the public door looked like leaving the
+   product. "Now it seems to still be the 'old' version of the app."
+
+   The picture is the one the commercial console sets for the landing and the
+   door (console → Sfondi), handed over as `--w-door-photo` by
+   `workspace/Onboarding.tsx`. Everything else here is the dark token set the
+   live room already uses, re-pointed on the wrapper so every `--w-*` reader
+   inside — card, field, button, terms well — follows without being named.
+
+   The CONSOLE itself is deliberately untouched: it is cream by decision, and
+   a clinician at work is not standing at a door. */
+
+.w-authwrap--door {
+  --w-bg: transparent;
+  --w-surface: rgba(10, 32, 27, 0.46);
+  --w-ink: #faf8df;
+  --w-muted: rgba(250, 248, 223, 0.78);
+  --w-line: rgba(250, 248, 223, 0.16);
+  --w-accent: #b7dbad;
+
+  min-height: 100dvh;
+  color: #faf8df;
+  background-color: #06140f;
+  background-image:
+    linear-gradient(rgba(4, 16, 13, 0.62), rgba(3, 11, 10, 0.78)),
+    var(--w-door-photo, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  /* The native date picker and the select's arrow are drawn by the browser.
+     Without this they are drawn for a light page — a black calendar glyph on
+     a dark well, which is how an input looks when it is empty and broken. */
+  color-scheme: dark;
+}
+
+/* `.w-auth` paints `--w-bg`, which is now transparent — the picture is the
+   wrapper's, so it runs behind the Help now button as well. */
+.w-authwrap--door .w-auth { background: none; color: inherit; }
+
+.w-authwrap--door .w-auth__card {
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+  border-radius: 22px;
+  box-shadow: 0 30px 70px -30px rgba(2, 10, 8, 0.72);
+}
+.w-authwrap--door .w-brand { color: #faf8df; }
+
+/* A WELL, darker than the pane it sits in. Both read `--w-surface`, so
+   without this the field and the card are the same wash and a form is a
+   page of invisible boxes. */
+.w-authwrap--door .w-input {
+  background: rgba(4, 20, 14, 0.42);
+  border-color: rgba(250, 248, 223, 0.28);
+  color: #faf8df;
+}
+.w-authwrap--door .w-input::placeholder { color: rgba(250, 248, 223, 0.55); }
+.w-authwrap--door .w-input:focus {
+  border-color: #b7dbad;
+  box-shadow: 0 0 0 3px rgba(183, 219, 173, 0.22);
+}
+/* The open list of a <select> is an OS menu on the system's own ground. */
+.w-authwrap--door .w-input option { color: #16241e; }
+
+.w-authwrap--door .w-btn {
+  background: rgba(250, 248, 223, 0.08);
+  border-color: rgba(250, 248, 223, 0.22);
+  color: #faf8df;
+}
+.w-authwrap--door .w-btn:hover { background: rgba(250, 248, 223, 0.16); border-color: rgba(250, 248, 223, 0.34); }
+.w-authwrap--door .w-btn--primary { background: #faf8df; border-color: transparent; color: #0b2620; }
+.w-authwrap--door .w-btn--primary:hover { background: #fffef0; border-color: transparent; color: #0b2620; }
+.w-authwrap--door .w-btn:disabled { opacity: 0.4; }
+
+.w-authwrap--door .w-terms { background: rgba(4, 20, 14, 0.34); border-color: rgba(250, 248, 223, 0.16); }
+.w-authwrap--door .w-link, .w-authwrap--door a { color: #d6e6b6; }
+.w-authwrap--door .w-err { color: #f2b49a; }
+.w-authwrap--door .w-check input { accent-color: #b7dbad; }
+.w-authwrap--door .w-ok { color: #9ed7b4; }
