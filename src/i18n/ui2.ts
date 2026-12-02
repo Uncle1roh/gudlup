@@ -164,6 +164,17 @@ export const IT_UI2: Record<string, string> = {
   'No reading yet today': 'Oggi non hai ancora risposto',
   /* Perfil — la condizione sull'offerta di terapia. */
   'Exclusive access with corporate contracts': 'Accesso riservato ai contratti aziendali',
+  /* E QUANDO NON C'È, detto qui una volta sola: un'azienda può comprare
+     il software senza il modulo dei terapeuti, e la tappa Terapia non
+     viene disegnata per chi non ce l'ha (selfuse/SelfUseApp.tsx). */
+  "Your company's plan is the audio library on its own. Your HR team can say whether therapist-led sessions can be added to it.":
+    'Il piano della tua azienda è la sola biblioteca audio. Il tuo referente HR può dirti se è possibile aggiungere le sedute con un professionista.',
+  'It comes with a company contract. If your employer offers goodloop, ask your HR team for the company code.':
+    'Arriva con un contratto aziendale. Se la tua azienda offre goodloop, chiedi il codice al tuo referente HR.',
+  /* Il codice È sull'account e non si è risolto: finora il campo diceva
+     "Nessuna azienda", indistinguibile dal non averne mai inserito uno. */
+  'We could not confirm this code with your company just now. Your sessions are unaffected; tell your HR team if it stays this way.':
+    'Non siamo riusciti a confermare questo codice con la tua azienda adesso. Le tue sedute non ne risentono; se resta così, dillo al tuo referente HR.',
   'Each day’s colour is what you answered at the end of the session you did. A day with two answers carries two colours.':
     'Il colore di ogni giorno è quello che hai risposto alla fine della seduta svolta. Un giorno con due risposte porta due colori.',
   'If you stop now, this session earns no LOOPS — they are for the ones you go all the way through.':
@@ -331,6 +342,17 @@ export const PT_UI2: Record<string, string> = {
   'No reading yet today': 'Hoje você ainda não respondeu',
   /* Perfil — a condição sobre a oferta de terapia. */
   'Exclusive access with corporate contracts': 'Acesso exclusivo com contratos corporativos',
+  /* E QUANDO NÃO HÁ, dito aqui uma única vez: uma empresa pode comprar o
+     software sem o módulo dos terapeutas, e a parada Terapia não é
+     desenhada para quem não tem (selfuse/SelfUseApp.tsx). */
+  "Your company's plan is the audio library on its own. Your HR team can say whether therapist-led sessions can be added to it.":
+    'O plano da sua empresa é somente a biblioteca de áudio. O seu RH pode dizer se as sessões com profissional podem ser adicionadas.',
+  'It comes with a company contract. If your employer offers goodloop, ask your HR team for the company code.':
+    'Vem com um contrato corporativo. Se a sua empresa oferece goodloop, peça o código ao seu RH.',
+  /* O código ESTÁ na conta e não resolveu: até agora o campo dizia
+     "Nenhuma empresa", indistinguível de nunca ter digitado um. */
+  'We could not confirm this code with your company just now. Your sessions are unaffected; tell your HR team if it stays this way.':
+    'Não conseguimos confirmar este código com a sua empresa agora. Suas sessões não são afetadas; se continuar assim, avise o seu RH.',
   'Each day’s colour is what you answered at the end of the session you did. A day with two answers carries two colours.':
     'A cor de cada dia reflete o que você respondeu no fim da sessão realizada. Um dia com duas respostas carrega duas cores.',
   'If you stop now, this session earns no LOOPS — they are for the ones you go all the way through.':

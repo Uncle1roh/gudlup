@@ -384,6 +384,63 @@ export function conventionFromRow(
 }
 
 /**
+ * What the COMPANY ROW says, as `getMyConvention()` reads it.
+ *
+ * `active` is `status = 'active'` on that row: a paused contract opens
+ * nothing, which is the same rule the company panel applies to itself.
+ */
+export interface ContractRow {
+  name: string
+  conventionType: ConventionType
+  seats: number
+  active: boolean
+}
+
+/**
+ * THE CONVENTION A PERSON IS ACTUALLY ON, from the two things that can answer.
+ *
+ * Reported twice over, and both halves land here:
+ *
+ *   "a company that has an employee registered, and that employee used the
+ *    code to register into the app, cannot see the therapist content"
+ *   "there may be a company that buys the software without the therapist
+ *    module completely, meaning their employees will have only the
+ *    self-guided part"
+ *
+ * They are the same question — WHO DECIDES whether professional support is
+ * on — and the answer used to depend on where the code happened to be
+ * written down. `resolveCompanyCode` answered first and won
+ * (`registered ?? fromRow`), so a company whose code is in the built-in
+ * registry or in a deployment's `VITE_COMPANY_CONVENTIONS` kept whatever
+ * type was baked in there, and the contract the commercial team had just
+ * set in the console was never read. The row is the sale; the registry is
+ * where a pilot with no row yet is declared.
+ *
+ * So the row decides the TYPE whenever there is a row, and the registry
+ * keeps on supplying the two things a company row does not carry — the EAP
+ * the Safety Gateway prints, and the term. No row (a pilot that lives only
+ * in the env var, a database where `my_convention` has not been created
+ * yet, or a read that failed) leaves the registry's answer exactly as it
+ * was before this existed.
+ *
+ * A PAUSED contract is not a plan: professional support goes off, and
+ * anything the registry says about the company stands. Nothing is invented
+ * here — with no code there is no convention, and with no code and no row
+ * the person is using the app individually.
+ */
+export function conventionFor(
+  code: string | null | undefined,
+  registered: Convention | null,
+  row: ContractRow | null,
+): Convention | null {
+  if (!code) return null
+  if (!row) return registered
+  if (!row.active) return registered ? { ...registered, type: 'self-use' } : null
+  if (!registered) return conventionFromRow(code, row)
+  return { ...registered, type: row.conventionType === 'self-use-plus' ? 'self-use-plus' : 'self-use' }
+}
+
+/**
  * Resolve a code to its convention, or null.
  *
  * Null for three different reasons, and the app treats them the same because

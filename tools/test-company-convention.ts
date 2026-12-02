@@ -25,8 +25,8 @@
         && node <tmp>/cc.cjs                                               */
 
 import {
-  conventionFromRow, conventionStatus, hasProfessionalSupport, safetyContact,
-  GENERIC_CRISIS, resolveCompanyCode,
+  conventionFor, conventionFromRow, conventionStatus, hasProfessionalSupport,
+  safetyContact, GENERIC_CRISIS, resolveCompanyCode,
 } from '../src/data/convention'
 import { conventionOf } from '../src/admin/types'
 import { tenantFromCode } from '../src/corporate/data'
@@ -111,6 +111,52 @@ const demo = resolveCompanyCode('DEMO-2026-GL')
 ok(!!demo && hasProfessionalSupport(demo), 'DEMO-2026-GL is still Self Use + Professional Support')
 ok(resolveCompanyCode('LOONEY-2026-BR') === null,
   'a company sold through the console is still unknown to the registry — which is why the row has to answer')
+
+/* ---- WHO DECIDES, when both can answer --------------------------------
+
+   `conventionFor` is the whole of "an employee registered with the company
+   code and the therapist side never appeared". Two sources can answer, and
+   the one the commercial team writes has to win. */
+console.log('\n--- the row decides the contract ---')
+
+const ROW_PLUS = { name: 'Looney Tunes', conventionType: 'self-use-plus' as const, seats: 88, active: true }
+const ROW_PLAIN = { name: 'Looney Tunes', conventionType: 'self-use' as const, seats: 88, active: true }
+
+ok(conventionFor(null, null, ROW_PLUS) === null, 'no company code: no convention, whatever any row says')
+ok(conventionFor('', null, ROW_PLUS) === null, '…and an empty code is no code')
+
+const onlyRow = conventionFor('LOONEY-2026-BR', null, ROW_PLUS)
+ok(!!onlyRow && hasProfessionalSupport(onlyRow), 'a company the registry never heard of gets its contract from its row')
+ok(!!onlyRow && onlyRow.companyName === 'Looney Tunes', '…with the name the row carries')
+
+/* THE BUG. NOVA-2026 is in the built-in registry as Self Use. A console that
+   set that company to Self Use + Professional Support was ignored for ever,
+   because the registry answered first and won. */
+const upgraded = conventionFor('NOVA-2026', resolveCompanyCode('NOVA-2026'), ROW_PLUS)
+ok(!!upgraded && hasProfessionalSupport(upgraded), 'a registry code whose ROW says plus: the row wins')
+ok(!!upgraded && upgraded.eap === null && upgraded.companyName === 'Nova Industries',
+  '…and the registry keeps supplying what a company row does not carry')
+const downgraded = conventionFor('DEMO-2026-GL', resolveCompanyCode('DEMO-2026-GL'), ROW_PLAIN)
+ok(!!downgraded && !hasProfessionalSupport(downgraded), 'and a contract corrected DOWN is obeyed as well')
+ok(!!downgraded && downgraded.eap !== null, '…without losing the EAP the Safety Gateway prints')
+
+/* A READ THAT FAILED IS NOT AN ANSWER. `null` is what a database with no
+   `my_convention` (script 47 not run) and a dropped network both come back
+   as, and neither may take a plan away from anybody. */
+const noRow = conventionFor('DEMO-2026-GL', resolveCompanyCode('DEMO-2026-GL'), null)
+ok(!!noRow && hasProfessionalSupport(noRow), 'no row at all: the registry stands, exactly as before this existed')
+ok(conventionFor('LOONEY-2026-BR', null, null) === null, 'no row and no registry entry: no convention, and nothing invented')
+
+/* A PAUSED CONTRACT IS NOT A PLAN. */
+const paused = conventionFor('DEMO-2026-GL', resolveCompanyCode('DEMO-2026-GL'), { ...ROW_PLUS, active: false })
+ok(!!paused && !hasProfessionalSupport(paused), 'a paused contract opens no professional support')
+ok(conventionFor('LOONEY-2026-BR', null, { ...ROW_PLUS, active: false }) === null,
+  '…and with nothing else to stand on, no convention at all')
+
+/* Only the exact value is the upgrade here too: this function is the last
+   place that string is read before a tab appears. */
+const odd = conventionFor('LOONEY-2026-BR', null, { ...ROW_PLUS, conventionType: 'premium' as never })
+ok(!!odd && !hasProfessionalSupport(odd), 'an unknown contract value is never the upgrade')
 
 console.log(`\n${pass} assertions passed.`)
 if (fails.length) {

@@ -28,7 +28,7 @@ import { SafetyLevel1 } from './Safety'
 import { DURATIONS, INTAKE_TIMES, durationLabel } from '../data/selfuse'
 import { streakDays, type SelfUseState } from '../data/selfUseStore'
 import type { Duration } from '../types/domain'
-import type { Convention } from '../data/convention'
+import { conventionLabel, hasProfessionalSupport, type Convention } from '../data/convention'
 import { useBackLayer } from './backStack'
 import { useDataProvider } from '../data/provider'
 import { Icon } from './icons'
@@ -101,6 +101,12 @@ export function ProfileTab(props: ProfileProps) {
   const sessions = props.state.logs.length
   const minutes = props.state.logs.reduce((n, l) => n + l.duration, 0)
   const streak = streakDays(props.state.logs)
+
+  /* Is the therapist side actually open to this person? The same test the
+     rail uses, and for the same two halves: the contract on their company's
+     row, or a clinician who connected them from their own console
+     (`selfuse/SelfUseApp.tsx`). */
+  const therapyOpen = hasProfessionalSupport(props.convention) || props.hasTherapist
 
   const rows: { id: Page; label: string }[] = [
     { id: 'account', label: 'Account Settings' },
@@ -211,9 +217,27 @@ export function ProfileTab(props: ProfileProps) {
           <h2 className="pf2-h">{t('Professional support, when you need it')}</h2>
           <p className="call2-note">{t('Connect with a licensed professional for guided sessions tailored to your needs.')}</p>
           <div style={{ flex: 1 }} />
-          <button type="button" className="call2-act" onClick={props.onFindProfessional}>
-            {props.hasTherapist ? t('Therapy') : t('Find a therapist')}
-          </button>
+          {/* AND THIS IS WHERE IT IS SAID, for everybody who does not have
+              it. A company can buy the software without the therapist
+              module at all, and its employees used to carry a Terapia stop
+              whose only content was a page telling them their plan does not
+              include it. The stop is not drawn for them any more
+              (`selfuse/SelfUseApp.tsx`), so this card is the one place the
+              product says what else exists — which is what it was already
+              for, for anybody who signed up on their own. No button: there
+              is nothing behind it for them, and an offer that opens an
+              empty room is worse than a sentence. */}
+          {therapyOpen ? (
+            <button type="button" className="call2-act" onClick={props.onFindProfessional}>
+              {props.hasTherapist ? t('Therapy') : t('Find a therapist')}
+            </button>
+          ) : (
+            <p className="small muted">
+              {props.convention
+                ? t("Your company's plan is the audio library on its own. Your HR team can say whether therapist-led sessions can be added to it.")
+                : t('It comes with a company contract. If your employer offers goodloop, ask your HR team for the company code.')}
+            </p>
+          )}
         </article>
 
         <article className="glass pf2-card">
@@ -255,7 +279,7 @@ export function ProfileTab(props: ProfileProps) {
  * only while something is actually unsaved; and every field under it says
  * plainly whether it is saved to the account or kept on this device.
  */
-function AccountSettings({ name, email, convention }: ProfileProps) {
+function AccountSettings({ name, email, convention, state }: ProfileProps) {
   const { t, locale, setLocale } = useI18n()
   const dp = useDataProvider()
   const legal = useLegal()
@@ -351,9 +375,30 @@ function AccountSettings({ name, email, convention }: ProfileProps) {
         </select>
         <span className="legal-consent__hint">{legal.m('ONB-1.2')}</span>
       </label>
+      {/* WHICH CONTRACT, under the company's name.
+
+          The field printed the name alone, and read "Nessuna azienda" in the
+          one case worth naming: a code IS on the account and nothing
+          resolved it — which is what an employee sees when the company row
+          cannot be read (supabase/47 not run) and is indistinguishable, from
+          here, from never having typed a code. The code itself is printed
+          then, so the person can read it back to whoever gave it to them.
+
+          And when it does resolve, the plan is named: this is the line that
+          answers "my company bought the therapist side, why do I not have
+          it" without anybody having to guess. */}
       <label className="ob-field">
         <span className="ob-field__label">{t('Linked company')}<em className="small muted"> · {t('locked')}</em></span>
-        <input className="ob-input" value={convention?.companyName ?? t('Not linked')} readOnly />
+        <input
+          className="ob-input"
+          value={convention?.companyName ?? (state.companyCode || t('Not linked'))}
+          readOnly
+        />
+        {convention
+          ? <span className="legal-consent__hint">{t('Plan')}: {t(conventionLabel(convention.type))}</span>
+          : state.companyCode
+            ? <span className="legal-consent__hint">{t('We could not confirm this code with your company just now. Your sessions are unaffected; tell your HR team if it stays this way.')}</span>
+            : null}
       </label>
 
       {/* The language changes the screen at once — a language picker that

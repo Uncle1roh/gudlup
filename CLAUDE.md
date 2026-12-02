@@ -35,6 +35,18 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   are marked `light` and `saveProtocol` REFUSES them — a catalog write is a
   full-row upsert, so saving one would delete the material it never
   carried.
+- WHICH CONTRACT a company is on lives on its own row
+  (`companies.convention_type`, supabase/47) and the commercial console sets
+  it. `conventionFor` is the resolver: the row decides professional support,
+  and the built-in registry plus `VITE_COMPANY_CONVENTIONS` only supply the
+  EAP and the term for a pilot with no row. A row that cannot be read is NOT
+  an answer — it leaves the registry standing, never takes a plan away.
+- A company can buy Good Loop WITHOUT the therapist module. Its employees get
+  the audio library alone: no Terapia stop, no Percurso stop, and no
+  Terapeutas panel in the employer console. What the product has to say about
+  professional support is said once, in Perfil. The exception is a person a
+  clinician connected from their own console — a link in use never loses its
+  stops, whatever the company contract later says.
 - The company dashboard shows only what the platform can COUNT. Every
   figure on it used to be generated from the licence count and a hash of
   the company id; that path is `demoAggregates` and is reachable only

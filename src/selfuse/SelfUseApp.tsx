@@ -44,7 +44,7 @@ import { useTherapyStore, linkFromServer, profileFor, withoutFixtures } from './
 import { previewing, PREVIEW_USER_ID } from '../admin/preview'
 import { demoProfile } from '../demo/world'
 import { demoFixturesOn } from '../app/environment'
-import { resolveCompanyCode, conventionFromRow, hasProfessionalSupport, isDemoTenantCode, type Convention } from '../data/convention'
+import { resolveCompanyCode, conventionFor, hasProfessionalSupport, isDemoTenantCode, type ContractRow } from '../data/convention'
 import { UNKNOWN_OUTPUTS, fingerprintOutputs, needsStereoCheck, onOutputsChanged } from '../lib/audioOutputs'
 import { LiveCatalogProvider, useCatalog, useSetListener, findPathway } from '../data/liveCatalog'
 import { weekCount, SELF_USE_SESSIONS, type PathwayId } from '../data/selfuse'
@@ -277,36 +277,46 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
   useBackLayer(challengeOpen !== null, () => setChallengeOpen(null))
   /* ---- WHICH CONTRACT this person is on ---------------------------------
 
-     The registry first: the built-in conventions plus whatever the
-     deployment registered in `VITE_COMPANY_CONVENTIONS`. That used to be the
-     whole answer, and it is why a real customer never saw the Therapy tab —
-     a company created in the commercial console is in neither list, so the
-     code resolved to null and professional support was off for ever,
-     whatever the contract said. The fallback asks the database for the
-     person's OWN company row, which is where the contract lives now
-     (supabase/47, `my_convention`).
+     Two answers, and the ROW is the one that decides whether professional
+     support is on (`conventionFor`, data/convention.ts):
 
-     Asked only when the registry has no answer, so a demo tenant and a
-     deployment-registered pilot behave exactly as before — and never for
-     somebody with no company code at all. */
+       · the company row, through `my_convention` (supabase/47). This is
+         where the contract lives: the commercial console writes it, and
+         every company sold through that console is in no registry at all;
+       · the registry — the built-in conventions plus whatever the
+         deployment put in `VITE_COMPANY_CONVENTIONS` — which is how a pilot
+         with no row yet is declared, and the only place an EAP and a term
+         are written down.
+
+     The row used to be asked ONLY when the registry had no answer, and the
+     registry won when it did. So "an employee registered with the company
+     code cannot see the therapist content" had two different causes wearing
+     one face: a database where script 47 has not been run (no function, no
+     row, nothing to read), and a code the registry happens to know, where
+     the console could set the contract to Self Use + Professional Support
+     and the app would go on reading the type baked into the build. It is
+     asked whenever this person has a code now.
+
+     A failed read is not an answer: `null` leaves the registry's verdict
+     standing, exactly as before this existed. */
   const registered = useMemo(() => resolveCompanyCode(state.companyCode), [state.companyCode])
-  const [fromRow, setFromRow] = useState<Convention | null>(null)
+  const [contract, setContract] = useState<ContractRow | null>(null)
   useEffect(() => {
-    const code = state.companyCode
-    if (registered || !code) { setFromRow(null); return }
+    if (!state.companyCode) { setContract(null); return }
     let alive = true
     void dp.getMyConvention()
-      .then((row) => {
-        if (!alive) return
-        /* A paused contract opens nothing — the same rule the company panel
-           applies to itself. A row we could not read is null, which leaves
-           the person exactly where they were before this existed. */
-        setFromRow(row && row.active ? conventionFromRow(code, row) : null)
-      })
-      .catch(() => { if (alive) setFromRow(null) })
+      .then((r) => { if (alive) setContract(r) })
+      .catch(() => { if (alive) setContract(null) })
     return () => { alive = false }
-  }, [dp, registered, state.companyCode])
-  const convention = registered ?? fromRow
+  }, [dp, state.companyCode])
+  const convention = useMemo(
+    () => conventionFor(state.companyCode, registered, contract),
+    [state.companyCode, registered, contract],
+  )
+  /* THE ONE QUESTION every therapist-side surface asks. Computed here, next
+     to the contract it comes from, because the rail is drawn from it before
+     any of those surfaces exist. */
+  const professional = hasProfessionalSupport(convention)
 
   /* ---- THE HEADPHONES, and whether they are still the same ones -------
 
@@ -346,20 +356,49 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
 
   const hasCompany = Boolean(state.companyCode)
 
-  /* Acompanhamento is a company stop.
-     A path is a list of protocols a PROFESSIONAL parameterised, and the only
-     ways to get one are a company plan with professional support or a
-     therapist who linked you from their console. For everybody else the
-     destination existed to say it was empty — a sixth stop on the rail whose
-     whole content was "ask your HR team". It is not drawn for them now.
-     The link is checked as well as the code, because a therapist can connect
-     someone whose company code lives in another browser or nowhere at all;
-     their path must not vanish with the tab. */
-  const hasPath = hasCompany || Boolean(therapy.link)
-  const dests = useMemo<Dest[]>(() => (hasPath ? DESTS : DESTS.filter((d) => d !== 'path')), [hasPath])
-  /* Losing the company code while standing on Percurso must not leave the
-     person on a screen the rail no longer reaches. */
-  useEffect(() => { if (!hasPath) setTab((cur) => (cur === 'path' ? 'home' : cur)) }, [hasPath])
+  /* ---- WHICH STOPS THIS PERSON HAS ------------------------------------
+
+     Two of the five belong to the therapist side, and both are drawn only
+     for somebody who can use them.
+
+     "There may be a company that buys the software without the therapist
+      module completely, meaning their employees will have only the
+      self-guided part to use." That company is `self-use` on its row, and
+     its employees were still given Terapia — a stop whose whole content
+     was a page saying their plan does not include it, with a button back to
+     the library — and Percurso, a list of what a clinician prescribed,
+     which nobody can ever prescribe for them. An empty room is not a
+     feature of the plan they bought. What the product has to say about
+     professional support is said once, in Perfil, where it can be read
+     without walking into it.
+
+     PERCURSO needs professional support for the same reason: a path is a
+     list of protocols a PROFESSIONAL parameterised. It was drawn for
+     anybody with a company code at all, which is every self-guided
+     employee.
+
+     THE LINK IS CHECKED AS WELL, and it is what makes this safe: a
+     therapist can connect somebody from their own console, and a company
+     that lapses or is corrected to Self Use must not take a person's
+     clinician, their next session and their prescriptions off the rail
+     from under them. */
+  const hasTherapy = professional || Boolean(therapy.link)
+  const dests = useMemo<Dest[]>(
+    () => DESTS.filter((d) => (d === 'therapy' || d === 'path' ? hasTherapy : true)),
+    [hasTherapy],
+  )
+  /* Losing the plan while standing on one of them must not leave the person
+     on a screen the rail no longer reaches. */
+  useEffect(() => {
+    if (!hasTherapy) setTab((cur) => (cur === 'path' || cur === 'therapist' ? 'home' : cur))
+  }, [hasTherapy])
+  /* WHERE "talk to a professional" GOES. PLY-4 ends every self-guided
+     session and is a tier-D line that is the same for everybody (D-17), so
+     it does not disappear with the plan — but for somebody whose company
+     did not buy the therapist module it cannot lead to a stop that is not
+     drawn. It leads to Perfil, where the card says what professional
+     support is and who to ask for it. */
+  const goProfessional = () => setTab(hasTherapy ? 'therapist' : 'profile')
 
   const mine = useMemo(() => visibleChallenges(challenges, hasCompany), [challenges, hasCompany])
   const homeChallenge = pickHomeChallenge(mine, Date.now())
@@ -491,7 +530,6 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
      A link already in use is left alone: somebody mid-treatment whose
      company lapses must not lose their therapist from under them. What is
      dropped is an UNUSED link that should never have been written. */
-  const professional = hasProfessionalSupport(convention)
   useEffect(() => {
     if (!professional) {
       updateTherapy((s) => {
@@ -597,7 +635,7 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
       <FirstRun
         hasCompanyCode={!!convention}
         sponsorName={convention?.companyName}
-        professional={hasProfessionalSupport(convention)}
+        professional={professional}
         needsTerms={!termsAccepted}
         needsTutorial={!state.tutorialSeenAt}
         onAcceptTerms={() => update((s) => ({ ...s, consents: { ...s.consents, termsAt: Date.now() } }))}
@@ -682,7 +720,7 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
           /* PLY-4: the end of every self-guided session links to a
              professional — the Therapist tab, which is also the way into
              professionally guided use (M1-06). */
-          onFindProfessional={() => { setLaunch(null); setTab('therapist') }}
+          onFindProfessional={() => { setLaunch(null); goProfessional() }}
           onDone={(o) => { void finishSession(o) }}
         />
       )
@@ -946,8 +984,8 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
             query={query}
             onQuery={setQuery}
             sponsored={!!convention}
-            professionalOffered={hasProfessionalSupport(convention)}
-            onFindProfessional={() => setTab('therapist')}
+            professionalOffered={professional}
+            onFindProfessional={goProfessional}
             /* Completed sessions, newest first, one entry per session. Not
                "continue listening": nothing is logged here when a session is
                ended early, so there is no position to resume — this is the
@@ -975,7 +1013,7 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
         {tab === 'therapist' && (
           <TherapistTab
             name={displayName(accountEmail, legal.profile?.name)}
-            hasConvention={hasProfessionalSupport(convention)}
+            hasConvention={professional}
             therapy={therapy}
             update={updateTherapy}
             appointment={appointment}
@@ -1007,7 +1045,7 @@ function SelfUseSurface({ demoSeconds = null, onDemoToggle }: SelfUseAppProps) {
             onLogout={() => void signOut()}
             onDeleteAccount={() => void deleteAccount()}
             onExport={() => void exportRawData()}
-            onFindProfessional={() => setTab('therapist')}
+            onFindProfessional={goProfessional}
           />
         )}
       </div>

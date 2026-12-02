@@ -250,6 +250,9 @@ const LIGHT_COLUMNS = [
 /** Set once, if the database refuses that column list — a script not run on
     this deployment. From then on the whole row is read, as before. */
 let lightRefused = false
+/** Said once per page load, not once per read: the contract is asked for on
+    every app start and a sentence repeated forty times is noise. */
+let warnedNoConvention = false
 let lightCache: { at: number; rows: CatalogProtocol[] } | null = null
 let lightInFlight: Promise<CatalogProtocol[] | null> | null = null
 
@@ -1438,11 +1441,33 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       return { name: row.name, active: row.active !== false }
     },
     async getMyConvention() {
-      /* The function is not there yet (supabase/47 not run): null, and the
-         caller falls back to the built-in registry — which is exactly the
-         behaviour it had before the column existed. */
+      /* WHICH CONTRACT THE CALLER'S OWN COMPANY IS ON (supabase/47).
+         `conventionFor` treats null as "no answer" and leaves the registry's
+         verdict standing — exactly the behaviour the app had before this
+         column existed.
+
+         THE TWO NULLS SAY DIFFERENT THINGS, and one of them is the whole of
+         "the employee registered with the company code and the therapist
+         side never appeared": a database where script 47 has not been run
+         has no function to call, so professional support is off for every
+         employee of every company, whatever the console shows. That is
+         invisible from the app and silent in the network tab, so it is named
+         here, once, with the script to run. The other null — a row that
+         says `self-use` — is not a fault: it is the contract. */
       const { data, error } = await sb.rpc('my_convention')
-      if (error) return null
+      if (error) {
+        if (!warnedNoConvention) {
+          warnedNoConvention = true
+          const missing = error.code === 'PGRST202' || /could not find the function/i.test(error.message)
+          console.warn(
+            missing
+              ? '[goodloop] my_convention() does not exist in this database, so no company can open the '
+                + 'therapist side for its employees. Run supabase/47-a-company-can-be-corrected.sql.'
+              : '[goodloop] Could not read this account’s company contract: ' + error.message,
+          )
+        }
+        return null
+      }
       const row = Array.isArray(data) ? data[0] : data
       if (!row || typeof row.name !== 'string') return null
       return {

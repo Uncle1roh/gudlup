@@ -6,10 +6,11 @@
    into one patient; this dashboard has six flat destinations and wants the
    width for charts and tables instead.
 
-   Nav is IDENTICAL for both conventions. Every convention difference lives
-   inside a screen — the Professional Support card on Overview, the Therapists
-   tab in Management, step 4 of the setup wizard — so the shell never has to
-   know which contract a tenant is on.
+   ONE STOP depends on the convention: Terapeutas, which a company that did
+   not buy the therapist module has nothing to do with — no professional on
+   its list can be booked by anybody in its app. Every other convention
+   difference lives inside a screen: the Professional Support card on
+   Overview, the Therapists tab in Management, step 4 of the setup wizard.
 
    The setup wizard gates everything: an unconfigured tenant has no company
    code to share and therefore nothing to show.
@@ -25,6 +26,7 @@ import { useAuth, SignOutButton } from '../auth/auth'
 import { useI18n } from '../i18n'
 import { useDataProvider } from '../data/provider'
 import { normalizeCode, resolveCompanyCode, DEMO_TENANT_CODE } from '../data/convention'
+import { conventionOf } from '../admin/types'
 import { previewing } from '../demo/flag'
 import { demoProfile } from '../demo/world'
 import { LanguagePicker } from '../components/LanguagePicker'
@@ -126,12 +128,28 @@ function useTenant(): Tenant | null {
       if (code) {
         const norm = normalizeCode(code)
         const conv = resolveCompanyCode(norm)
-        if (conv) next = tenantFromConvention(conv)
-        else {
-          const known = await dp.listCompanies().then(
-            (list) => list.find((c) => normalizeCode(c.id) === norm) ?? null,
-            () => null,
-          )
+        /* THE COMPANY'S OWN ROW, whether or not the registry knows the code.
+           It used to be read only when the registry had nothing, and the
+           registry won when it did — so for a company that is in both, the
+           contract and the suspension this panel is about were read from a
+           build variable rather than from the row the commercial console
+           writes. The row decides the contract and whether it is paused;
+           the convention keeps supplying the term and the EAP, which a
+           company row does not carry. Same rule as the employee app
+           (`conventionFor`, data/convention.ts).
+
+           HR reads exactly one row here, their own (`companies_own_read`),
+           and a read that fails leaves the registry's answer standing. */
+        const known = await dp.listCompanies().then(
+          (list) => list.find((c) => normalizeCode(c.id) === norm) ?? null,
+          () => null,
+        )
+        if (conv) {
+          const base = tenantFromConvention(conv)
+          next = known
+            ? { ...base, conventionType: conventionOf(known), paused: known.status === 'paused' }
+            : base
+        } else {
           next = tenantFromCode(norm, known)
         }
       }
@@ -187,7 +205,20 @@ function Dashboard({ tenant }: { tenant: Tenant }) {
   const dp = useDataProvider()
   const [addon, setAddon] = useState<AddonInfo | null>(null)
   useEffect(() => { void dp.hrGetAddon().then(setAddon).catch(() => setAddon(null)) }, [dp])
-  const nav_ = addon ? [...NAV.slice(0, -1), ...ADDON_NAV, ...NAV.slice(-1)] : NAV
+  /* THE THERAPIST STOP, only for a company that bought the therapist side.
+
+     A company can buy the software without that module at all, and its
+     panel still carried Terapeutas: an activation code for a professional
+     who cannot be booked by anybody here, and a list to manage that nothing
+     reads. The contract is on the company's own row (supabase/47) and this
+     is the panel where it is confirmed on screen 1 of setup, so the stop
+     follows it. Settings stays last, with the add-on stops before it. */
+  const plus = state.conventionType === 'self-use-plus'
+  const navAll = plus ? NAV : NAV.filter((n) => n.id !== 'therapists')
+  const nav_ = addon ? [...navAll.slice(0, -1), ...ADDON_NAV, ...navAll.slice(-1)] : navAll
+  /* A contract corrected to Self Use while this panel is open must not leave
+     HR on a screen the tabs no longer reach. */
+  useEffect(() => { if (!plus && nav === 'therapists') setNav('overview') }, [plus, nav])
 
   /* THE ONE REAL NUMBER on this dashboard: how many employee accounts carry
      the code. Everything the panel used to show was computed from the

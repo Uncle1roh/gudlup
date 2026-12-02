@@ -6,6 +6,7 @@ import { assertFullRow, seedCatalog, type CatalogProtocol } from './catalog'
 import type { ExploreRail } from './rails'
 import { repositioned, type Plan, type PlanItem } from './plan'
 import { generateConnectionCode, type TherapistLink, type TherapistCode } from './link'
+import { conventionOf } from '../admin/types'
 import type { Company, AdminUser, CredentialRequest, AuditEvent } from '../admin/types'
 import { normalizePromoCode, type PromoCode } from './promo'
 import { sortPartnerProducts, type PartnerProduct } from './partners'
@@ -219,10 +220,24 @@ let demoTherapist: Therapist = { ...DEMO_THERAPIST }
     review the submission the workspace just made. */
 const DEMO_SELF_CRED = 'cr-self'
 
+/* WHICH CONTRACT each demo company is on, and it is not decoration: a
+   company can be sold the audio library on its own, and the console is where
+   that is set (`admin/Companies.tsx`, supabase/47). These three rows carried
+   no contract at all, so the console showed Aurora as plain Self Use while
+   the registry (`data/convention.ts`) gave Aurora's employees the therapist
+   side — the same thing being two different things in two places, which is
+   how the code states were reported in the first place. They agree now:
+   Aurora has the module, Meridian does not, and Vale is a paused contract
+   that had one. */
 const companies: Company[] = [
-  { id: 'AURORA-2026-Z5', name: 'Aurora Tech', contactEmail: 'rh@auroratech.com.br', country: 'BR', seats: 250, activeUsers: 168, status: 'active', createdAt: nowMs - 90 * DAY },
-  { id: 'MERIDIAN-2026-WN', name: 'Meridian Saúde', contactEmail: 'pessoas@meridiansaude.com.br', country: 'BR', seats: 120, activeUsers: 74, status: 'active', createdAt: nowMs - 40 * DAY },
-  { id: 'VALE-2026-JL', name: 'Vale Logística', contactEmail: null, country: 'BR', seats: 500, activeUsers: 0, status: 'paused', createdAt: nowMs - 6 * DAY },
+  /* The demo tenant itself, which the console did not list at all — so the
+     one company whose app a demo actually shows was missing from Aziende,
+     and switching its contract there (the thing to demonstrate: a customer
+     who buys the library without the therapist module) changed nothing. */
+  { id: 'DEMO-2026-GL', name: 'goodloop Demo', contactEmail: 'demo@goodloop.health', country: 'IT', seats: 999, activeUsers: 1, status: 'active', conventionType: 'self-use-plus', createdAt: nowMs - 120 * DAY },
+  { id: 'AURORA-2026-Z5', name: 'Aurora Tech', contactEmail: 'rh@auroratech.com.br', country: 'BR', seats: 250, activeUsers: 168, status: 'active', conventionType: 'self-use-plus', createdAt: nowMs - 90 * DAY },
+  { id: 'MERIDIAN-2026-WN', name: 'Meridian Saúde', contactEmail: 'pessoas@meridiansaude.com.br', country: 'BR', seats: 120, activeUsers: 74, status: 'active', conventionType: 'self-use', createdAt: nowMs - 40 * DAY },
+  { id: 'VALE-2026-JL', name: 'Vale Logística', contactEmail: null, country: 'BR', seats: 500, activeUsers: 0, status: 'paused', conventionType: 'self-use-plus', createdAt: nowMs - 6 * DAY },
 ]
 
 const adminUsers: AdminUser[] = [
@@ -843,10 +858,33 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
         if (u.email.toLowerCase() === addr && u.role === 'b2c_user' && u.companyId?.toUpperCase() === cid) u.companyId = undefined
       }
     },
-    /* The mock has no `companies` table of its own for a signed-in employee
-       to read; the demo's convention comes from the built-in registry, which
-       is where the caller looks first anyway. */
-    getMyConvention: async () => { await wait(); return null },
+    /* THE CONTRACT ON THIS ACCOUNT'S COMPANY ROW, as the database answers it
+       through `my_convention` (supabase/47).
+
+       Read from the demo company list, so that changing a company's contract
+       in Admin → Aziende changes what its employees' app offers — which is
+       the thing being demonstrated. "My company" here is whatever
+       `getMyCompanyCode` says, which is the demo tenant with fixtures on and
+       nothing without them.
+
+       Null is not "no contract": `conventionFor` treats it as no answer and
+       falls back to the registry, which is where every demo tenant's
+       convention is declared (`data/convention.ts`). That is what lets a
+       demo show both halves — DEMO-2026-GL has the therapist side,
+       MERIDIAN-2026-WN is the audio library alone. */
+    getMyConvention: async () => {
+      await wait()
+      const code = DEMO_FIXTURES ? DEMO_COMPANY_ID : null
+      if (!code) return null
+      const co = companies.find((c) => c.id.toUpperCase() === code.toUpperCase())
+      if (!co) return null
+      return {
+        name: co.name,
+        conventionType: conventionOf(co),
+        seats: co.seats,
+        active: co.status === 'active',
+      }
+    },
     countUnlistedMembers: async (companyId) => {
       await wait()
       const cid = (companyId ?? DEMO_COMPANY_ID).toUpperCase()
