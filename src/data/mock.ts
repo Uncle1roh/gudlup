@@ -793,6 +793,14 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
       }
       return { ok: true as const, companyId: hit.companyId }
     },
+    /* The demo clinician's own lists. A therapist may attend more than one
+       company, so this is a list and not a field. */
+    listMyTherapistCompanies: async () => {
+      await wait()
+      return companyTherapists
+        .filter((r) => r.therapist.id === 'demo-therapist')
+        .map((r) => ({ companyId: r.companyId, addedAt: r.addedAt }))
+    },
 
     /* --- a company's approved addresses (demo: in memory, persisted) --- */
     listCompanyMembers: async (companyId) => {

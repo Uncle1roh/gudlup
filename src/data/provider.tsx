@@ -284,6 +284,18 @@ export interface DataProvider {
   revokeCompanyTherapistCode(code: string): Promise<void>
   /** The therapist's side: present a code, join a company's list. */
   redeemCompanyTherapistCode(code: string): Promise<RedeemResult>
+  /**
+   * The company lists this clinician is on — their own, nobody else's.
+   *
+   * A therapist may attend several companies (owner, 2026-12-02): they
+   * redeem one activation code per company and appear to each of them
+   * separately. Until this existed there was nowhere to see that: a code
+   * was redeemed, a sentence said "done", and from then on the clinician
+   * had to remember. The company id is the code; the NAME is resolved with
+   * the same narrow lookup the sign-up form uses, because that is the only
+   * thing about a customer a clinician may read.
+   */
+  listMyTherapistCompanies(): Promise<{ companyId: string; addedAt: number }[]>
 
   /* --- A company's approved addresses ----------------------------------
      The second gate. A code says which company; this says who inside it may

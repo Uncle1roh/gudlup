@@ -307,6 +307,29 @@ function CompanyActivation() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  /* THE LISTS THIS CLINICIAN IS ON. A therapist may attend several
+     companies (owner, 2026-12-02) — one activation code each — and until
+     this existed the only acknowledgement was a sentence after redeeming,
+     which is nowhere to look a week later. It also answers the question
+     the rule creates: a professional is bookable by the people of the
+     companies that registered them and by nobody else, so these ARE the
+     people who can reach them.
+
+     The NAME comes from the same narrow lookup the sign-up form uses (a
+     name and whether the contract is live); if it cannot answer, the code
+     stands in for it rather than the row disappearing. */
+  const [mine, setMine] = useState<{ companyId: string; name: string; addedAt: number }[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    void dp.listMyTherapistCompanies()
+      .then(async (rows) => Promise.all(rows.map(async (r) => ({
+        ...r,
+        name: (await dp.lookupCompanyCode(r.companyId).catch(() => null))?.name?.trim() || r.companyId,
+      }))))
+      .then((rows) => { if (alive) setMine(rows) })
+      .catch(() => { if (alive) setMine([]) })
+    return () => { alive = false }
+  }, [dp, msg])
 
   async function redeem() {
     const entered = code.trim()
@@ -368,6 +391,24 @@ function CompanyActivation() {
         </button>
       </div>
       {msg && <p className={msg.ok ? 'w-ok' : 'w-err'}>{msg.text}</p>}
+
+      {mine !== null && (
+        mine.length ? (
+          <>
+            <span className="w-field__label">{t('Companies you attend')}</span>
+            <ul className="w-activation__mine">
+              {mine.map((c) => (
+                <li key={c.companyId}>
+                  <strong>{c.name}</strong>
+                  <span className="w-small"> · {t('since {date}', { date: fmtDate(c.addedAt) })}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="w-small">{t('You are not on any company list yet. Their people cannot book you until you are.')}</p>
+        )
+      )}
     </div>
   )
 }

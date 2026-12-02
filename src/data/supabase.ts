@@ -1231,6 +1231,23 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       return { ok: false as const, reason: 'unknown' as const }
     },
 
+    async listMyTherapistCompanies() {
+      const pid = await profileId()
+      if (!pid) return []
+      /* Their own rows and no others: `company_therapists_read` lets a
+         clinician see the lists they are on (supabase/49). */
+      const { data, error } = await sb
+        .from('company_therapists')
+        .select('company_id, added_at')
+        .eq('therapist_id', pid)
+        .order('added_at')
+      if (error) return []
+      return (data ?? []).map((r: Record<string, any>) => ({
+        companyId: String(r.company_id),
+        addedAt: toMs(r.added_at),
+      }))
+    },
+
     /* --- a company's approved addresses ---
        Reads come straight off the table (HR may select its own company's
        rows); every WRITE goes through a function, because turning an address

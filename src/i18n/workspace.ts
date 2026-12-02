@@ -450,6 +450,14 @@ const ROWS: Row[] = [
     'Digite o código de ativação que uma empresa lhe deu. Os funcionários dela poderão agendar com você; a empresa nunca vê quem agenda nem nada sobre as sessões.'],
   ['Joining…', 'Collegamento…', 'Entrando…'],
   ['Join', 'Entra', 'Entrar'],
+  /* Un terapeuta può seguire più aziende (titolare, 02/12/2026): un codice
+     di attivazione per ciascuna, e queste sono le persone che possono
+     prenotarlo. */
+  ['Companies you attend', 'Aziende che segui', 'Empresas que você atende'],
+  ['since {date}', 'dal {date}', 'desde {date}'],
+  ['You are not on any company list yet. Their people cannot book you until you are.',
+    'Non sei ancora nell’elenco di nessuna azienda. Finché non lo sei, nessuno può prenotarti.',
+    'Você ainda não está na lista de nenhuma empresa. Até estar, ninguém pode agendar com você.'],
   ['read-only after verification', 'non modificabile dopo la verifica', 'não editável após a verificação'],
   ['editable with re-verification', 'modificabile con una nuova verifica', 'editável com nova verificação'],
   ['Bio / professional description', 'Bio / descrizione professionale', 'Bio / descrição profissional'],

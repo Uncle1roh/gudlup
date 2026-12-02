@@ -253,6 +253,30 @@ ok(
   'a connection code from another company’s clinician is refused in words a person can act on',
 )
 
+/* ---- and the clinician can see whose lists they are on ---------------- */
+console.log('\n--- a therapist may attend several companies ---')
+
+/* "Se o terapeuta trabalhar em diversas empresas, não tem problema"
+   (owner, 2026-12-02). One activation code per company, one account: the
+   platform never asked a clinician to hold two. What it did not do was
+   SHOW them — a code was redeemed, a sentence said "done", and a week
+   later there was nowhere to look. */
+const tools = code(readFileSync('src/workspace/Tools.tsx', 'utf8'))
+ok(/listMyTherapistCompanies\(\)/.test(tools), "the clinician's console reads the lists they are on")
+ok(/Companies you attend/.test(tools), '…and names them')
+ok(
+  /You are not on any company list yet/.test(tools),
+  'and says plainly when there are none, because then nobody can book them',
+)
+ok(
+  /\.eq\('therapist_id', pid\)/.test(sb),
+  'the read is their own rows and nobody else’s',
+)
+ok(
+  /company_id = my_company_id\(\)\s+or therapist_id = current_profile\(\)/.test(setup),
+  "and the policy says the same: a company's roster is read by that company, by the clinician on it, and by us",
+)
+
 console.log(`\n${pass} assertions passed.`)
 if (fails.length) {
   console.log(`${fails.length} FAILED:`)
