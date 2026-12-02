@@ -112,7 +112,9 @@ select ct.company_id as company_code, p.name, t.status, p.active
 --    supabase/5-therapist-booking.sql offers every approved professional to
 --    everybody. `create or replace` means the LAST one run is the live one.
 --    If the text below does not mention `company_therapists`, the Terapeutas
---    panel is collecting a list that nothing reads.
+--    panel is collecting a list that nothing reads. supabase/49 settles it:
+--    the list is the whole answer, and a company that registered nobody
+--    offers nobody.
 select pg_get_functiondef(p.oid) as public_therapists_definition
   from pg_proc p
   join pg_namespace n on n.oid = p.pronamespace

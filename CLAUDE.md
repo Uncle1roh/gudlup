@@ -47,6 +47,16 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   professional support is said once, in Perfil. The exception is a person a
   clinician connected from their own console — a link in use never loses its
   stops, whatever the company contract later says.
+- A THERAPIST IS AVAILABLE TO THE COMPANY THAT REGISTERED THEM AND TO NOBODY
+  ELSE (owner, 2026-12-02). The contract comes first; we approve the
+  clinician's credentials; the company issues an activation code, which the
+  clinician redeems in their own console, at any time after the contract is
+  signed. An employer never adds a name itself. `public_therapists()`,
+  `redeem_therapist_code` and the appointments trigger (supabase/49) all read
+  that one list — a company that has registered nobody offers nobody, and
+  another customer's clinician is never a fallback. All three step aside for
+  a pair already in care: a treatment in progress is never ended by a
+  contract change.
 - The company dashboard shows only what the platform can COUNT. Every
   figure on it used to be generated from the licence count and a hash of
   the company id; that path is `demoAggregates` and is reachable only

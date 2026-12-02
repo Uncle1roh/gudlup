@@ -414,10 +414,13 @@ function initials(name: string): string {
 /**
  * The therapists a person may book, from the DATA LAYER.
  *
- * `listAvailableTherapists()` returns the approved professionals of the same
- * company (falling back to all approved in the pilot), so this list is the
- * convention's actual roster rather than a fixture. The bio and specialties
- * are layered on by `profileFor` until they live on the therapist record.
+ * `listAvailableTherapists()` returns the professionals THIS PERSON'S OWN
+ * company registered — approved by us, on a live contract that includes the
+ * therapist side, and nobody else's (owner, 2026-12-02; supabase/49). A
+ * company that has registered none has none to offer, and the empty state
+ * below says exactly that instead of showing another customer's clinician.
+ * The bio and specialties are layered on by `profileFor` until they live on
+ * the therapist record.
  */
 function TherapistList({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) {
   const { t } = useI18n()
@@ -547,9 +550,15 @@ function TherapistProfileScreen({
       await dp.bookAppointment(therapistId, slot)
       if (!legal.accepted('BKG-1')) await legal.accept('BKG-1').catch(() => undefined)
       onBooked(therapist, slot)
-    } catch {
-      // Almost always "someone took it first". Reload so the grid is honest.
-      setError(t('That time was just taken. Please choose another.'))
+    } catch (e) {
+      /* Almost always "someone took it first" — but not always, and the
+         other one must not be reported as a taken slot: a professional can
+         be removed from a company's list while somebody has their profile
+         open, and then no slot on this screen is bookable (supabase/49).
+         Reload either way, so the grid is honest. */
+      setError((e as Error).message === 'THERAPIST_NOT_OFFERED'
+        ? t('This professional is no longer available through your company.')
+        : t('That time was just taken. Please choose another.'))
       setSlot(null)
       load()
     } finally {
@@ -698,9 +707,15 @@ function ConnectionCodeScreen({
       const link = await dp.redeemTherapistCode(typed)
       onConnected(profileFor({ id: link.therapistId, name: link.therapistName }))
     } catch (e) {
-      setError((e as Error).message === 'CODE_UNKNOWN'
-        ? t('This code is not valid.')
-        : t('We could not connect you just now. Check your connection and try again.'))
+      const why = (e as Error).message
+      setError(
+        why === 'CODE_UNKNOWN' ? t('This code is not valid.')
+        /* The code is real and belongs to a professional who is not on this
+           person's company list — a therapist serves the company that
+           registered them and no other (supabase/49). */
+        : why === 'CODE_NOT_FOR_YOU' ? t('This professional does not attend your company. Check the code, or ask your HR team.')
+        : t('We could not connect you just now. Check your connection and try again.'),
+      )
     } finally {
       setBusy(false)
     }

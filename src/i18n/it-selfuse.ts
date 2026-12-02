@@ -811,6 +811,12 @@ export const IT_SELF_USE: Record<string, string> = {
     'Il tuo ufficio HR può invitare dei professionisti alla convenzione.',
   'Could not load available times.': 'Non è stato possibile caricare gli orari disponibili.',
   'That time was just taken. Please choose another.': 'Quell’orario è appena stato preso. Scegline un altro.',
+  /* Un terapeuta è disponibile all'azienda che lo ha registrato e a
+     nessun'altra (titolare, 02/12/2026 — supabase/49). */
+  'This professional is no longer available through your company.':
+    'Questo professionista non è più disponibile tramite la tua azienda.',
+  'This professional does not attend your company. Check the code, or ask your HR team.':
+    'Questo professionista non segue la tua azienda. Controlla il codice, oppure chiedi al tuo referente HR.',
   'No free times in the next three weeks. Try again later.':
     'Nessun orario libero nelle prossime tre settimane. Riprova più avanti.',
   'Requesting…': 'Invio in corso…',

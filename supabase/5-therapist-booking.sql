@@ -36,6 +36,12 @@
 -- function returns a fixed, narrow column list — it cannot leak a column it
 -- does not select.
 -- ---------------------------------------------------------------------------
+-- SUPERSEDED BY supabase/49 — DO NOT RE-RUN THIS SECTION on a database that
+-- has already run it. The definition below offers every approved therapist
+-- to everybody; the rule since 2026-12-02 is that a therapist is available
+-- only to the company that registered them. `create or replace` means a
+-- re-run of this file silently reopens that door. Run 49 again afterwards if
+-- you ever do.
 create or replace function public_therapists()
   returns table (id uuid, name text, crp text, avatar_url text)
   language sql

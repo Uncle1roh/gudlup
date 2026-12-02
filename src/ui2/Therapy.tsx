@@ -405,8 +405,13 @@ function Booking({ link, onBooked }: { link: TherapyLink; onBooked(): void }) {
       setSlot(null)
       onBooked()
       load()
-    } catch {
-      setError(t('That time was just taken. Please choose another.'))
+    } catch (e) {
+      /* Not always a taken slot: a professional removed from the company's
+         list cannot be booked at all (supabase/49), and saying "pick another
+         time" would send somebody round a grid where nothing works. */
+      setError((e as Error).message === 'THERAPIST_NOT_OFFERED'
+        ? t('This professional is no longer available through your company.')
+        : t('That time was just taken. Please choose another.'))
       setSlot(null)
       load()
     } finally {

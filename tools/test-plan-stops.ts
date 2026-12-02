@@ -182,6 +182,77 @@ ok(
   'the company row decides the contract here too, and whether it is paused',
 )
 
+/* ----------------------------- whose therapists they are ---------------- */
+console.log('\n--- a therapist belongs to the company that registered them ---')
+
+/* The rule, stated by the owner on 2026-12-02:
+
+     "A empresa fecha um contrato com a gente com acesso a terapeutas, ela
+      tem um ou mais terapeutas os quais fazem um treinamento com a gente, o
+      cadastro desses terapeutas pode ser feito a qualquer momento que o
+      contrato com a empresa foi fechado. Esses terapeutas ficam somente
+      disponíveis para a empresa que os registrou e só."
+
+   The platform already had the contract, the credential review and the
+   activation code. What it did not have is the last clause: `public_
+   therapists()` showed EVERY approved therapist to a company that had
+   enrolled nobody, as a transitional rule, and an older copy of the same
+   function in supabase/5 had no company filter at all. */
+const setup = readFileSync('supabase/setup.sql', 'utf8')
+const s49 = readFileSync('supabase/49-a-therapist-belongs-to-the-company-that-registered-them.sql', 'utf8')
+
+const iPT = setup.indexOf('create or replace function public_therapists()')
+const pt = setup.slice(iPT, setup.indexOf('$$;', iPT))
+ok(iPT > 0, 'setup.sql defines public_therapists()')
+ok(/from company_therapists ct/.test(pt), 'and it starts FROM the company list, not from every therapist')
+ok(/ct\.company_id = my_company_id\(\)/.test(pt), "…the caller's OWN company, which no screen can pass for them")
+ok(
+  !/not exists \(select 1 from company_therapists/.test(pt),
+  'the "enrolled nobody, so show everybody" fallback is gone — that is the leak the rule forbids',
+)
+ok(/c\.convention_type = 'self-use-plus'/.test(pt), 'the contract has to include the therapist side')
+ok(/c\.status = 'active'/.test(pt), '…and be live')
+ok(/t\.status = 'approved'/.test(pt) && /p\.active/.test(pt), 'and only a professional we verified, with a live account, is bookable')
+
+/* The migration says the same thing, because a live database is not built
+   from setup.sql. */
+ok(/create or replace function public_therapists\(\)/.test(s49), 'script 49 redefines it on a live database')
+ok(/from company_therapists ct/.test(s49), '…to the same rule')
+
+/* The other two doors. A list is not a rule if the connection code and the
+   booking walk around it. */
+ok(
+  /NOT_YOUR_COMPANY_THERAPIST/.test(s49),
+  "a clinician's own connection code reaches their company's people and no others",
+)
+ok(
+  /create trigger appointments_only_our_therapists/.test(s49),
+  'and the database refuses the booking itself, so the rule holds when the app is bypassed',
+)
+/* AND NOBODY IN CARE IS CUT OFF. Both rules step aside for a pair that is
+   already working together: a contract that changes, or a therapist taken
+   off a list, never ends a treatment in progress. */
+ok(
+  (s49.match(/from patients pt/g) || []).length >= 2,
+  'both step aside for a pair already in care — a treatment in progress is never ended by this',
+)
+
+/* And the app says which refusal it was. "That time was just taken" is the
+   wrong sentence for a therapist who is no longer offered: it sends
+   somebody round a grid where no slot will work. */
+ok(/THERAPIST_NOT_OFFERED/.test(sb), 'the data layer names the refusal rather than passing a database sentence through')
+const therapyTab = code(readFileSync('src/selfuse/TherapistTab.tsx', 'utf8'))
+const therapyUi = code(readFileSync('src/ui2/Therapy.tsx', 'utf8'))
+ok(
+  /This professional is no longer available through your company/.test(therapyTab)
+  && /This professional is no longer available through your company/.test(therapyUi),
+  '…and both booking screens say it',
+)
+ok(
+  /This professional does not attend your company/.test(therapyTab),
+  'a connection code from another company’s clinician is refused in words a person can act on',
+)
+
 console.log(`\n${pass} assertions passed.`)
 if (fails.length) {
   console.log(`${fails.length} FAILED:`)

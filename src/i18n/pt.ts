@@ -899,6 +899,12 @@ export const PT: Record<string, string> = {
   'View Profile': 'Ver o perfil',
   'Could not load available times.': 'Não foi possível carregar os horários.',
   'That time was just taken. Please choose another.': 'Esse horário acabou de ser preenchido. Escolha outro.',
+  /* Um terapeuta fica disponível para a empresa que o registrou e para
+     mais nenhuma (titular, 02/12/2026 — supabase/49). */
+  'This professional is no longer available through your company.':
+    'Este profissional não está mais disponível pela sua empresa.',
+  'This professional does not attend your company. Check the code, or ask your HR team.':
+    'Este profissional não atende a sua empresa. Confira o código ou fale com o seu RH.',
   'Areas:': 'Áreas:',
   'Languages:': 'Idiomas:',
   'Available slots': 'Horários disponíveis',

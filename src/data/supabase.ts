@@ -524,6 +524,12 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
         .single()
       if (error) {
         if (/duplicate|unique/i.test(error.message)) throw new Error('That time was just taken — pick another slot.')
+        /* The database holds the same rule the list does: a professional can
+           be booked by the people of the company that registered them
+           (supabase/49). Reachable only by a stale screen — a therapist
+           taken off the list while somebody had their profile open. */
+        const hint = (error as { hint?: string }).hint
+        if (hint === 'NOT_YOUR_COMPANY_THERAPIST' || hint === 'NO_COMPANY') throw new Error('THERAPIST_NOT_OFFERED')
         throw error
       }
       return { id: (data as any).id as string, therapistId, startsAtMs, durationMin: (data as any).duration_min ?? 50, status: 'booked' as const }
@@ -978,8 +984,13 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
     async redeemTherapistCode(code: string) {
       const { data, error } = await sb.rpc('redeem_therapist_code', { p_code: code })
       if (error) {
-        // the function raises for both cases; keep them apart for the person
+        // the function raises for several cases; keep them apart for the person
         if (/unknown code/i.test(error.message)) throw new Error('CODE_UNKNOWN')
+        /* A therapist is available to the company that registered them and
+           to nobody else (owner, 2026-12-02 — supabase/49). The code is
+           real; it is simply not for this person. */
+        const hint = (error as { hint?: string }).hint
+        if (hint === 'NOT_YOUR_COMPANY_THERAPIST' || hint === 'NO_COMPANY') throw new Error('CODE_NOT_FOR_YOU')
         throw new Error(error.message)
       }
       const r = ((data ?? []) as {

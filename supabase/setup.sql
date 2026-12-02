@@ -189,11 +189,17 @@ create policy codes_hr on therapist_activation_codes
   for all using (is_hr() and company_id = my_company_id())
   with check (is_hr() and company_id = my_company_id());
 
--- The list is readable by anyone signed in: an employee has to be able to see
--- who their company offers. It carries no clinical data and no patient link.
+-- Which clinicians a customer works with is that customer's own business
+-- (supabase/49): the row is visible to the company it belongs to, to the
+-- clinician it names, and to us. An employee does not read this table at
+-- all — `public_therapists()` answers them, and it is SECURITY DEFINER.
 drop policy if exists company_therapists_read on company_therapists;
 create policy company_therapists_read on company_therapists
-  for select using (auth.uid() is not null);
+  for select using (
+    company_id = my_company_id()
+    or therapist_id = current_profile()
+    or is_admin()
+  );
 drop policy if exists company_therapists_admin on company_therapists;
 create policy company_therapists_admin on company_therapists
   for all using (is_admin()) with check (is_admin());
@@ -233,25 +239,31 @@ begin
   return 'OK:' || v_row.company_id;
 end $$;
 
--- Which therapists an employee may book: the ones their company enrolled.
--- A company that has enrolled nobody keeps the previous behaviour — every
--- approved therapist — so no tenant loses professional support the day this
--- ships.
+-- Which therapists an employee may book: the ones THEIR OWN company
+-- registered, and nobody else's (owner, 2026-12-02 — supabase/49).
+--
+--   "Esses terapeutas ficam somente disponíveis para a empresa que os
+--    registrou e só."
+--
+-- No company, an empty list, a paused contract or a contract without the
+-- therapist module all mean no rows, and that is the correct answer rather
+-- than a failure: the app says "nenhum terapeuta disponível pela sua
+-- empresa ainda". This used to fall back to EVERY approved therapist for a
+-- company that had enrolled nobody, which under the rule above hands one
+-- customer's clinician to another customer's employee.
 create or replace function public_therapists()
   returns table (id uuid, name text, crp text, avatar_url text)
   language sql stable security definer set search_path = public as $$
-  with mine as (select my_company_id() as cid)
   select p.id, p.name, t.crp, p.avatar_url
-    from therapists t
+    from company_therapists ct
+    join companies c on c.id = ct.company_id
+    join therapists t on t.id = ct.therapist_id
     join profiles p on p.id = t.id
-   where t.status = 'approved' and p.active
-     and (
-       not exists (select 1 from company_therapists ct where ct.company_id = (select cid from mine))
-       or exists (
-         select 1 from company_therapists ct
-          where ct.company_id = (select cid from mine) and ct.therapist_id = t.id
-       )
-     )
+   where ct.company_id = my_company_id()
+     and c.status = 'active'
+     and c.convention_type = 'self-use-plus'
+     and t.status = 'approved'
+     and p.active
 $$;
 
 create table if not exists explore_rails (
@@ -1257,6 +1269,7 @@ declare
   v_th    uuid;
   v_pid   uuid;
   v_name  text;
+  v_co    text;
 begin
   if v_me is null then
     raise exception 'not signed in';
@@ -1275,6 +1288,22 @@ begin
    limit 1;
 
   if v_pid is null then
+    -- A NEW connection, and the same rule as the list: a therapist is
+    -- available to the company that registered them and to nobody else
+    -- (supabase/49). A pair already in care is returned above, untouched.
+    select pr.company_id into v_co from profiles pr where pr.id = v_me;
+    if v_co is null then
+      raise exception 'this code belongs to a company''s therapist, and this account has no company code'
+        using errcode = 'P0001', hint = 'NO_COMPANY';
+    end if;
+    if not exists (
+      select 1 from company_therapists ct
+       where ct.company_id = v_co and ct.therapist_id = v_th
+    ) then
+      raise exception 'this professional is not on your company''s list'
+        using errcode = 'P0001', hint = 'NOT_YOUR_COMPANY_THERAPIST';
+    end if;
+
     select p.name into v_name from profiles p where p.id = v_me;
     insert into patients (therapist_id, b2c_profile_id, name, reason)
     values (v_th, v_me, coalesce(v_name, 'Paziente'), 'Connected by code')
@@ -1306,6 +1335,50 @@ revoke all on function redeem_therapist_code(text) from public;
 revoke all on function my_therapist_link() from public;
 grant execute on function redeem_therapist_code(text) to authenticated;
 grant execute on function my_therapist_link() to authenticated;
+
+-- AND THE SAME RULE ON THE BOOKING ITSELF (supabase/49). The two doors above
+-- are what the app offers; this is what the database accepts, so the rule
+-- holds when the app is bypassed and not only when a screen is drawn. It
+-- steps aside for a pair already in care, so a treatment in progress keeps
+-- its sessions whatever later happens to the contract or the list.
+create or replace function appointments_only_our_therapists() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare
+  v_co text;
+begin
+  if exists (
+    select 1 from patients pt
+     where pt.therapist_id = new.therapist_id and pt.b2c_profile_id = new.profile_id
+  ) then
+    return new;
+  end if;
+
+  select p.company_id into v_co from profiles p where p.id = new.profile_id;
+  if v_co is null then
+    raise exception 'an appointment needs a company that offers this professional'
+      using errcode = 'P0001', hint = 'NO_COMPANY';
+  end if;
+
+  if not exists (
+    select 1
+      from company_therapists ct
+      join companies c on c.id = ct.company_id
+     where ct.company_id = v_co
+       and ct.therapist_id = new.therapist_id
+       and c.status = 'active'
+       and c.convention_type = 'self-use-plus'
+  ) then
+    raise exception 'this professional is not on this company''s list'
+      using errcode = 'P0001', hint = 'NOT_YOUR_COMPANY_THERAPIST';
+  end if;
+
+  return new;
+end $$;
+
+drop trigger if exists appointments_only_our_therapists on appointments;
+create trigger appointments_only_our_therapists
+  before insert on appointments
+  for each row execute function appointments_only_our_therapists();
 
 -- ---------------------------------------------------------------------------
 -- Booking, both directions.
