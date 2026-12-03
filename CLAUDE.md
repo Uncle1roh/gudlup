@@ -84,6 +84,16 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   the company id; that path is `demoAggregates` and is reachable only
   while a demo is being given. Anything with no aggregate behind it says
   “not enough data yet” — never a number, never a chart from an empty array.
+- A SQL PROOF PINS THE ECONOMY IT ASSUMES, and never encodes which months
+  have ENDED. challenges, geo_privacy and economy_parity each took
+  `points_per_completed_session` from the schema default, so setting it to 0
+  on 2026-11-02 ("a minute is a Loop") broke all three without touching a
+  line of theirs — a 12-minute session went from 22 points to 12 and every
+  collective threshold fell out of reach. The same day, an unfinished
+  session stopped earning anything, which took a fourth assertion with it.
+  And Capital da calma goes to the first city of EVERY ended month, so its
+  answer grew by a city on 1 November while the proof still expected
+  October to be running. Pin the settings; name the month.
 
 ## Audio engine
 

@@ -8,7 +8,13 @@
 -- floor for states, regions and companies stays 25 (it cannot be lowered).
 -- ============================================================================
 
-update economy_settings set max_backdate_hours = null, geo_min_active_users = 3, min_contribution_points = 30 where id;
+-- THE ECONOMY THIS PROOF ASSUMES, PINNED — see the arithmetic in the
+-- comments below, which is written for a completion bonus of 10. It was
+-- the schema's default when this proof was written and became 0 on
+-- 2026-11-02 ("a minute is a Loop"): a 12-minute session went from 22
+-- points to 12, and every collective award here lost its threshold.
+update economy_settings set max_backdate_hours = null, geo_min_active_users = 3,
+       min_contribution_points = 30, points_per_completed_session = 10 where id;
 update achievement_definitions set threshold = 150 where slug = 'city_in_loop';
 
 create or replace function t_user(p_name text, p_city text, p_consent boolean) returns uuid language plpgsql as $$
@@ -44,9 +50,12 @@ begin
     perform t_session(u, sep + make_interval(days => i));
     perform t_session(u, sep + make_interval(days => i + 7));
   end loop;
-  -- A5: a little — 2 points in October, under the contribution minimum
+  -- A5: a little — 2 minutes heard, so 12 points, under the contribution
+  -- minimum. It has to be a FINISHED session: since 2026-11-02 one that was
+  -- not earns nothing at all, and with nothing on the ledger A5 was not one
+  -- of the city's active people either — which is the count asserted below.
   u := t_user('geo-A5', '3550308', true);
-  perform t_session(u, oct, 6, 120, false);
+  perform t_session(u, oct, 6, 120, true);
   -- A6: never consented. A7: consented, then withdrew.
   u := t_user('geo-A6', '3550308', false);
   perform t_session(u, oct + interval '2 days');
@@ -168,11 +177,20 @@ begin
       failures := failures || format(E'\n  %s got a collective achievement it should not have', who);
     end if;
   end loop;
-  select count(*) into n from user_achievements ua join achievement_definitions d on d.id = ua.achievement_id
-   join profiles p on p.id = ua.user_id where d.slug = 'calm_capital';
-  if n <> 4 or exists (select 1 from user_achievements ua join achievement_definitions d on d.id = ua.achievement_id
-                         join profiles p on p.id = ua.user_id where d.slug = 'calm_capital' and p.name not like 'geo-A%') then
-    failures := failures || format(E'\n  Capital da calma (September, ended) went to %s people, expected A1-A4', n);
+  -- Capital da calma is the first city of EVERY month that has ENDED, not
+  -- of the newest one: September was São Paulo's (44 points per active
+  -- person against Campinas' 22) and October was Campinas' (66 against 35).
+  -- Expecting September's four people alone was reading the calendar this
+  -- proof was written in — October 2026, when October had not yet ended.
+  -- The month is named here instead of counted, so the answer no longer
+  -- depends on the day the proof is run.
+  select coalesce(string_agg(p.name, ',' order by p.name), '(nobody)') into who
+    from user_achievements ua
+    join achievement_definitions d on d.id = ua.achievement_id
+    join profiles p on p.id = ua.user_id
+   where d.slug = 'calm_capital';
+  if who <> 'geo-A1,geo-A2,geo-A3,geo-A4,geo-B1,geo-B2,geo-B3' then
+    failures := failures || format(E'\n  Capital da calma went to %s, expected A1-A4 (September, São Paulo) and B1-B3 (October, Campinas)', who);
   end if;
   if exists (select 1 from user_achievements ua join achievement_definitions d on d.id = ua.achievement_id where d.slug = 'state_in_tune') then
     failures := failures || E'\n  Estado em sintonia awarded with two cities';

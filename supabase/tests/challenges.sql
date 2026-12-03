@@ -6,7 +6,14 @@
 -- written in one statement and checked in the next.
 -- ============================================================================
 
-update economy_settings set max_backdate_hours = null, min_contribution_points = 30 where id;
+-- THE ECONOMY THIS PROOF ASSUMES, PINNED. The three people below with a
+-- single session have to clear min_contribution_points, so the completion
+-- bonus is not something to inherit from the schema. It was 10 when this
+-- proof was written and became 0 on 2026-11-02 ("a minute is a Loop"),
+-- which quietly moved one 24-minute session from 34 points to 24 and left
+-- Empresa em sintonia short of three people.
+update economy_settings set max_backdate_hours = null, min_contribution_points = 30,
+       points_per_completed_session = 10 where id;
 
 create or replace function ch_user(p_name text, p_city text default null, p_consent boolean default false, p_company text default null) returns uuid language plpgsql as $$
 declare v uuid;

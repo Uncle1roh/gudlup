@@ -94,7 +94,13 @@ declare
   n_after  int;
   ok boolean;
 begin
-  update economy_settings set loops_per_point = 0.1, count_clinical_sessions = false, max_backdate_hours = 24 where id;
+  -- The completion bonus is pinned with the rest: this block's assertion is
+  -- that a backdated session finds TODAY's spent caps, and with a bonus of 0
+  -- "only the bonus" and "nothing at all" are the same number, so the
+  -- assertion could no longer tell the bound working from the bound gone.
+  -- The product's own value is 0, and the parity fixtures above keep it.
+  update economy_settings set loops_per_point = 0.1, count_clinical_sessions = false,
+         max_backdate_hours = 24, points_per_completed_session = 10 where id;
   insert into profiles (role, name) values ('b2c_user', 'rules') returning id into v_user;
 
   -- Idempotent: crediting again, or touching the row, adds nothing.
@@ -130,15 +136,16 @@ begin
   insert into sessions (kind, b2c_profile_id, protocol_code, duration_min, started_at, ended_at, listened_sec, completed)
   values ('b2c', v_user, 'RULES', 24, now() - interval '30 days', now() - interval '30 days' + interval '24 minutes', 1440, true)
   returning id into v_sess;
+  -- coalesce: no row at all is a failure too, not a silent pass on NULL.
   select points = 10 into ok from points_ledger where source_id = v_sess::text;
-  if not ok then raise exception 'a backdated session was credited against its own (empty) day'; end if;
+  if not coalesce(ok, false) then raise exception 'a backdated session was credited against its own (empty) day'; end if;
 
   -- A future ended_at is credited as of now, not in a future month.
   insert into sessions (kind, b2c_profile_id, protocol_code, duration_min, started_at, ended_at, listened_sec, completed)
   values ('b2c', v_user, 'RULES', 6, now(), now() + interval '90 days', 360, true)
   returning id into v_sess;
   select period_month = date_trunc('month', gam_sp_day(now()))::date into ok from points_ledger where source_id = v_sess::text;
-  if not ok then raise exception 'a future-dated session landed in a future month'; end if;
+  if not coalesce(ok, false) then raise exception 'a future-dated session landed in a future month'; end if;
 
   -- Affiliation history follows profiles.company_id.
   insert into companies (id, name) values ('gam-aff-a', 'A'), ('gam-aff-b', 'B');
