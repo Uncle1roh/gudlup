@@ -40,3 +40,36 @@ studio-backups/
 # what the app loads; the master belongs beside the other masters, outside
 # this repository. docs/LOGIN_VIDEO.md has the command that makes one.
 videos/
+
+# ---------------------------------------------------------------------------
+# WORKING RECORDS AND REVIEW EVIDENCE. THIS REPOSITORY IS PUBLIC (checked:
+# an unauthenticated request for it answers 200). The same net as
+# studio-backups/ above — none of the paths below has ever been committed,
+# so no history is being rewritten here. The lines only stop a stray
+# `git add .` from publishing them, and nothing leaves the disk.
+
+# Annotated bug screenshots from the November review rounds. Two of them show
+# a real person's email address and two show a real face on a therapist call.
+# No build reads any of them.
+screenfixes/
+docs/erro_demo.png
+
+# The scope and test-pack workbooks. The bug rows carry three people's
+# personal email addresses and the names of who reported what. A redacted
+# copy is welcome in the repository; these are not.
+docs/Good Loop Dev Scope*.xlsx
+docs/Good Loop E2E Test Pack*.xlsx
+
+# The unpublished legal and regulatory strategy: the risk register, the gap
+# list and the ANVISA / EU medical-device route analysis. `src/legal/` and
+# supabase/11-legal-framework.sql are generated FROM it, so it is project
+# record — and it belongs in a PRIVATE repository, the way STUDIO_BACKUP.md
+# sends the session backups to one.
+Legal Framework/
+
+# The POs' single-file mockups: eight HTML files, 7.9 MB, about 95 % of it
+# base64 images and a video that are ALREADY committed under public/media/.
+# Four are named in source comments as what a screen was ported from, which
+# is a citation and not a dependency — no build reads them. The newest of
+# each family is Website v25 and onboarding-wizard v17.
+Good Loop Visual ID/*.html
