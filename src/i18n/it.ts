@@ -59,6 +59,15 @@ export const IT: Record<string, string> = {
   'Enter your name.': 'Inserisci il tuo nome.',
   'Enter your full name.': 'Inserisci il tuo nome e cognome.',
   'Enter your registration number.': 'Inserisci il tuo numero di iscrizione all\'albo.',
+  /* La registrazione del professionista si fa tutta alla porta
+     (owner, 2026-12-03): niente più una schermata dietro che richiede di
+     nuovo nome e indirizzo. */
+  'Choose the region you are registered in.': 'Scegli la regione in cui sei iscritto.',
+  'Enter your GLCP certification number.': 'Inserisci il tuo numero di certificazione GLCP.',
+  'Attach your professional certificate.': 'Allega il tuo certificato professionale.',
+  'Confirm the declaration to continue.': 'Conferma la dichiarazione per continuare.',
+  'Insurance expiry date (optional)': 'Scadenza dell’assicurazione (facoltativo)',
+  'Insurer and policy number (optional)': 'Assicuratore e numero di polizza (facoltativo)',
   'Enter the company code.': 'Inserisci il codice azienda.',
   'Choose how the audio should address you.': 'Scegli come l\'audio deve rivolgersi a te.',
   'Fill in the fields marked above to continue.': 'Compila i campi segnalati qui sopra per continuare.',

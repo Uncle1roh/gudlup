@@ -19,13 +19,33 @@ import { LanguagePicker } from '../components/LanguagePicker'
 import { SUPPORTED_COUNTRIES, OTHER_COUNTRIES, marketForCountry } from '../legal/market'
 import { companyCodeRequired, rosterAllows } from './signupPolicy'
 import { navigate, noteArrival, publicStage, R_LOGIN } from '../components/ambient/stage'
+import { isBareRegistrationNumber } from '../b2b/registration'
+import { CRP_REGIONS, ORDINE_REGIONS, practiceCountryFor } from '../b2b/registers'
+import { uploadCredentialDoc } from '../b2b/credentials'
+import { hasSupabaseEnv } from './supabaseClient'
 
 /** Every field that can be missing, in the order the eye meets them — which
     is the order the button walks when it refuses. */
-/* No 'crp': the registration number is asked once, on the professional
-   screen behind this door (workspace/Onboarding.tsx, TH-ON-1). */
-type FieldKey = 'email' | 'password' | 'password2' | 'birth' | 'country' | 'name' | 'companyCode' | 'addressedAs'
-const FIELD_ORDER: FieldKey[] = ['email', 'password', 'password2', 'birth', 'country', 'name', 'companyCode', 'addressedAs']
+/* THE CLINICIAN'S OWN FIELDS ARE HERE NOW (owner, 2026-12-03).
+
+   They were on a screen BEHIND this door, and that screen asked for the
+   name and the address over again:
+
+     "na parte do registro do terapeuta temos uma tela extra com várias
+      informações duplicadas, como nome, email etc. idealmente poderíamos
+      eliminar essas telas seguintes e somente colocar os campos únicos como
+      import de documento e crp na mesma tela do registro."
+
+   So the register, the number, its region, the GLCP number and the
+   certificate are asked once, here, where the name and the address are
+   already being typed. `workspace/Onboarding.tsx` stays as the one way back
+   for an account that arrives with no document — an upload that failed, or
+   an account made before this change — and no longer asks for anything it
+   already has. */
+type FieldKey = 'email' | 'password' | 'password2' | 'birth' | 'country' | 'name'
+  | 'companyCode' | 'addressedAs' | 'licence' | 'region' | 'glcp' | 'certificate' | 'attested'
+const FIELD_ORDER: FieldKey[] = ['email', 'password', 'password2', 'birth', 'country', 'name',
+  'companyCode', 'addressedAs', 'licence', 'region', 'glcp', 'certificate', 'attested']
 
 /**
  * The shortest password this form will CHOOSE. Eight, which is the ordinary
@@ -129,6 +149,28 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
   const [password2, setPassword2] = useState(demo ? 'demo' : '')
   const [name, setName] = useState(demo && isB2b ? 'Dra. Helena Costa' : '')
   const [companyCode, setCompanyCode] = useState('')
+  /* ---- THE CLINICIAN'S CREDENTIALS, asked here and nowhere else ------
+
+     The register decides what the number means and which regions exist,
+     so it comes first and carries the country of practice with it (D-12).
+     The certificate is a FILE and not a filename: it is uploaded to the
+     private `credentials` bucket the moment the account exists, which is
+     the earliest moment there is a session to upload it under. */
+  const [registry, setRegistry] = useState<'CRP' | 'Ordine'>('CRP')
+  const [licence, setLicence] = useState('')
+  const [region, setRegion] = useState('')
+  const [glcp, setGlcp] = useState('')
+  const [certificate, setCertificate] = useState<File | null>(null)
+  /* Not a gate on anything: a professional record, kept because this is
+     the only screen that asks for it. Booking does not depend on it. */
+  const [insuranceExpires, setInsuranceExpires] = useState('')
+  const [insuranceRef, setInsuranceRef] = useState('')
+  /* THE DECLARATION (P2.1, P2.3). It is a statement the professional
+     makes about themselves, and `attested_at` records the moment they
+     made it — so it moves with the fields it is about. Recording a date
+     against a declaration nobody was shown would be worse than not
+     recording one. */
+  const [attested, setAttested] = useState(false)
 
   /* ---- an invitation opens the form already filled in --------------------
 
@@ -264,7 +306,51 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
           country,
           locale,
           addressedAs: addressedAs ?? undefined,
+          /* The real number, at the moment the credential row is created.
+             It used to be created with an empty `crp` and filled in on the
+             screen behind this door. */
+          crp: asTherapist ? licence.trim() : undefined,
         })
+        /* ---- AND THE REST OF A CLINICIAN'S REGISTRATION --------------
+           The account exists, so there is a session: the certificate can
+           go to the private bucket and the credential row can be completed
+           with the document behind the number. This is what used to be a
+           second screen.
+
+           IT NEVER UNDOES THE ACCOUNT. An upload that fails is a file to
+           choose again, not an account to lose, and there is exactly one
+           screen that asks for a missing document (`workspace/Onboarding.tsx`)
+           — which is where this person lands if any of it fails, with
+           nothing it already knows asked over again. */
+        if (asTherapist) {
+          try {
+            /* A PREVIEW BUILD HAS NO BUCKET. The POs look at this app on a
+               deployment with no Supabase environment (docs/ENVIRONMENTS.md),
+               where the upload throws — and a clinician registration that
+               cannot be walked through on a preview cannot be reviewed
+               there. The file is recorded by name instead, which is all the
+               mock layer ever reads. */
+            const doc = !certificate
+              ? null
+              : hasSupabaseEnv()
+                ? await uploadCredentialDoc(certificate)
+                : { path: '', name: certificate.name, sizeBytes: certificate.size, at: Date.now() }
+            if (doc) await dp.submitCredentials(licence.trim(), [doc])
+            await dp.updateMyProfessionalRecord({
+              registry,
+              registryRegion: region,
+              practiceCountry: practiceCountryFor(registry),
+              /* A statement the professional makes, recorded with a date:
+                 pressing the button on this form IS the statement. */
+              attestedAt: Date.now(),
+              insuranceExpiresAt: insuranceExpires || null,
+              insuranceDoc: insuranceRef.trim() || null,
+              glcpNumber: glcp.trim() || null,
+            })
+          } catch (e) {
+            console.warn('[goodloop] The account was created; its credentials were not completed:', e)
+          }
+        }
       } else {
         /* The role goes with it for DEMO mode only, where there is no profile
            to read it from: signing in at the clinic door is what makes a demo
@@ -543,8 +629,22 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
     else if (unsupported) problems.country = m('ONB-1.4')
     if (asTherapist) {
       if (!name.trim()) problems.name = t('Enter your full name.')
-      /* The registration number is asked on TH-ON-1 and only there — see
-         the note where the field used to be. */
+      /* THE CREDENTIALS, asked here (see FIELD_ORDER). A FORMAT check and
+         only that: whether the number exists and belongs to this person is
+         the document and a human reviewer. The region is a field of its own,
+         so letters and slashes do not belong in the number
+         (`b2b/registration.ts`). */
+      if (!licence.trim()) problems.licence = t('Enter your registration number.')
+      else if (!isBareRegistrationNumber(licence)) {
+        problems.licence = t('Four to six digits, with no region and no letters — for example 158342.')
+      }
+      if (!region) problems.region = t('Choose the region you are registered in.')
+      if (!glcp.trim()) problems.glcp = t('Enter your GLCP certification number.')
+      /* The one thing that makes the review mean anything. A reviewer
+         approving a number somebody typed about themselves is not a review,
+         so the account is not created without a document behind it. */
+      if (!certificate) problems.certificate = t('Attach your professional certificate.')
+      if (!attested) problems.attested = t('Confirm the declaration to continue.')
     } else if (asCompany) {
       // an HR account with no company has no company panel to open
       if (!companyCode.trim()) problems.companyCode = t('Enter the company code.')
@@ -827,11 +927,92 @@ export function AuthScreen({ mode }: { mode: 'b2c' | 'b2b' | 'admin' | 'hr' | 's
 
                 Reported as "the CRP number is asked already during the 2nd
                 screen of registration, so I would not ask it also during the
-                first Sign Up screen". It is asked once now, on the screen
-                that knows what to do with it (`workspace/Onboarding.tsx`,
-                TH-ON-1). The row is created with an empty `crp`, exactly as
-                it already was for anybody who left this field blank, and
-                `submitCredentials` fills it. */}
+                first Sign Up screen" — and the answer then was to ask it on
+                the screen behind this door. That screen was asking for the
+                name and the address a second time, so the owner's answer is
+                the other way round (2026-12-03): the number is asked HERE,
+                beside the region it needs, and the screen behind the door is
+                no longer in the way. The shape is checked, which is what was
+                wrong with asking it here the first time. */}
+            {labelled(hero, t('Professional body'), (
+              <select className="auth__input" value={registry}
+                onChange={(e) => {
+                  const r = e.target.value as 'CRP' | 'Ordine'
+                  setRegistry(r)
+                  /* The regions are a different list entirely: keeping the
+                     old choice would send a CRP council number to the
+                     Ordine. */
+                  setRegion('')
+                }}>
+                <option value="CRP">{t('CRP — Conselho Regional de Psicologia (Brazil)')}</option>
+                <option value="Ordine">{t('Ordine degli Psicologi (Italy)')}</option>
+              </select>
+            ))}
+            {labelled(hero, registry === 'CRP' ? t('CRP registration number') : t('Albo registration number'), (
+              <input className="auth__input" type="text" inputMode="numeric"
+                placeholder={hero ? '' : (registry === 'CRP' ? '158342' : '12345')}
+                value={licence} ref={hold('licence')} onChange={(e) => setLicence(e.target.value)} />
+            ))}
+            <small className="auth__why">{t('the digits only — the region is the field below')}</small>
+            {bad('licence') && <p className="auth__bad" role="alert">{bad('licence')}</p>}
+            {labelled(hero, registry === 'CRP' ? t('CRP region') : t('Ordine region'), (
+              <select className="auth__input" value={region} ref={hold('region')}
+                onChange={(e) => setRegion(e.target.value)}>
+                <option value="">{t('Choose…')}</option>
+                {(registry === 'CRP' ? CRP_REGIONS : ORDINE_REGIONS).map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            ))}
+            {bad('region') && <p className="auth__bad" role="alert">{bad('region')}</p>}
+            {labelled(hero, t('GLCP certification number'), (
+              <input className="auth__input" type="text" placeholder={hero ? '' : t('GLCP certification number')}
+                value={glcp} ref={hold('glcp')} onChange={(e) => setGlcp(e.target.value)} />
+            ))}
+            <small className="auth__why">{t('cross-validated with the training platform')}</small>
+            {bad('glcp') && <p className="auth__bad" role="alert">{bad('glcp')}</p>}
+            {/* THE FILE, not its name. It is held here and uploaded to the
+                private `credentials` bucket the moment the account exists —
+                the earliest moment there is a session to upload it under. */}
+            {/* ONE LABEL. `labelled()` wraps its field in a label of its own
+                on the public door, and a label inside a label is both invalid
+                and ambiguous about which control the outer one names — so
+                this field is its own label, with the hidden input inside it:
+                a click anywhere on the box opens the picker. */}
+            <label className="auth__lbl auth__filefield" ref={hold('certificate')}>
+              {hero && <span className="auth__lbltext">{t('Professional certificate')}</span>}
+              <span className="auth__file">
+                {/* The label above already names the field where it is
+                    shown; repeating it inside the box said the same two
+                    words twice. Where there is no label — the compact
+                    doors, which work by placeholder — the box is the
+                    only thing that can name it. */}
+                <span className="auth__filename">
+                  {certificate?.name || (hero ? t('Choose file') : t('Professional certificate'))}
+                </span>
+              </span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" hidden
+                onChange={(e) => setCertificate(e.target.files?.[0] ?? null)} />
+            </label>
+            <small className="auth__why">{t('PDF/JPG/PNG · 10MB max')}</small>
+            {bad('certificate') && <p className="auth__bad" role="alert">{bad('certificate')}</p>}
+            {/* Optional, and the only place that asks: a professional record
+                nothing gates on, kept so a reviewer and the clinician's own
+                profile line have it (M2R). */}
+            {labelled(hero, t('Insurance expiry date (optional)'), (
+              <input className="auth__input" type="date" value={insuranceExpires}
+                onChange={(e) => setInsuranceExpires(e.target.value)} />
+            ))}
+            {labelled(hero, t('Insurer and policy number (optional)'), (
+              <input className="auth__input" type="text" placeholder={hero ? '' : t('insurer · policy number')}
+                value={insuranceRef} onChange={(e) => setInsuranceRef(e.target.value)} />
+            ))}
+            {/* LAST, because a declaration is about what is written above it.
+                The same words the professional screen used, so what was
+                agreed to does not quietly change with the screen it is on. */}
+            <label className="auth__declare" ref={hold('attested')}>
+              <input type="checkbox" checked={attested} onChange={(e) => setAttested(e.target.checked)} />
+              <span>{t('I confirm that I am registered and authorised to practise in the territory above, that I practise from it, and that no disciplinary proceedings are outstanding against me (P2.1, P2.3).')}</span>
+            </label>
+            {bad('attested') && <p className="auth__bad" role="alert">{bad('attested')}</p>}
           </>}
           {signup && asCompany && <>
             {labelled(hero, t('Company code (required)'), (

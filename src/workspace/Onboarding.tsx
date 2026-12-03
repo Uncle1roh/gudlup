@@ -1,6 +1,21 @@
 /* ============================================================================
    Therapist Workspace — first-time flow (TH-ON-1 … TH-ON-4)
 
+   TH-ON-1 IS A WAY BACK, NOT A STEP (owner, 2026-12-03). The door asks a
+   clinician for the register, the number, the region, the GLCP number and
+   the certificate, because it is already asking for their name and their
+   address and this screen was asking for both again:
+
+     "na parte do registro do terapeuta temos uma tela extra com várias
+      informações duplicadas, como nome, email etc."
+
+   So an ordinary registration never sees this screen: the credential row
+   arrives with its document and the person goes straight to the review. It
+   is still here, and still has to be, for the account that arrives with no
+   document — an upload that failed, or an account made before the door
+   asked — and it asks only for what is actually missing. Nothing on it is
+   a field the product already has.
+
    Four screens, once. The therapist has ALREADY completed the 68-hour GLCP
    training on the external eLearning platform, so this flow does not teach
    anything: it verifies credentials and takes a legal signature.
@@ -43,6 +58,7 @@ import { uploadCredentialDoc, type CredentialDoc } from '../b2b/credentials'
 import type { Therapist } from '../b2b/data'
 import type { TherapistAccount } from './data'
 import { isBareRegistrationNumber } from '../b2b/registration'
+import { CRP_REGIONS, ORDINE_REGIONS, practiceCountryFor } from '../b2b/registers'
 
 interface OnboardingProps {
   account: TherapistAccount
@@ -56,12 +72,9 @@ interface OnboardingProps {
   onFinish: (enterSandbox: boolean) => void
 }
 
-/* The professional registers with ONE of two bodies: a Brazilian regional
-   council (CRP, by region) or an Italian Ordine (by region). Which one is
-   the first thing a reviewer needs to know and the first thing the person's
-   profile prints (PRF-1 / PRF-1-IT). */
-const CRP_REGIONS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24']
-const ORDINE_REGIONS = ['Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna', 'Friuli Venezia Giulia', 'Lazio', 'Liguria', 'Lombardia', 'Marche', 'Molise', 'Piemonte', 'Puglia', 'Sardegna', 'Sicilia', 'Toscana', 'Trentino-Alto Adige', 'Umbria', "Valle d'Aosta", 'Veneto']
+/* The two registers, read from `b2b/registers.ts` — the door asks for them
+   too now, and a region one accepts and the other does not is a form that
+   cannot be finished. */
 
 export function TherapistOnboarding({ account, cred, onSubmit, onCredChanged, onSign, onFinish }: OnboardingProps) {
   // above every return: a hook after one would change the hook count
@@ -202,6 +215,9 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
       await dp.updateMyProfessionalRecord({
         registry, registryRegion: String(form.licenceRegion ?? ''), practiceCountry, attestedAt: Date.now(),
         insuranceExpiresAt: insuranceExpires || null, insuranceDoc: insuranceRef.trim() || null,
+        /* To the server, where the reviewer who cross-validates it can see
+           it. It used to stay in this browser (supabase/50). */
+        glcpNumber: String(form.glcpNumber ?? '').trim() || null,
       }).catch(() => undefined)
       onSubmit({ ...form, submittedAt: Date.now() })
       onCredChanged()
@@ -211,9 +227,11 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
       setSending(false)
     }
   }
+  /* NO NAME AND NO ADDRESS. They are the account's — typed at the door,
+     stored on the profile, printed in the header above this card — and
+     asking for them here let somebody write a third version of their own
+     name into a form about their licence. */
   const [form, setForm] = useState({
-    fullName: account.fullName,
-    email: account.email,
     licenceNumber: account.licenceNumber,
     licenceRegion: account.licenceRegion || '',
     glcpNumber: account.glcpNumber,
@@ -223,8 +241,6 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
   const photoRef = useRef<HTMLInputElement>(null)
 
   const errors: Record<string, string> = {}
-  if (!form.fullName.trim()) errors.fullName = t('Required')
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email)) errors.email = t('Enter the email on your GLCP certificate')
   if (!form.licenceNumber.trim()) errors.licenceNumber = t('Required')
   /* A FORMAT check, and only that: whether the number exists and belongs to
      this person is the document upload and a human reviewer. An unchecked
@@ -234,9 +250,15 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
   else if (!isBareRegistrationNumber(form.licenceNumber)) {
     errors.licenceNumber = t('Four to six digits, with no region and no letters — for example 158342.')
   }
-  if (!form.glcpNumber.trim()) errors.glcpNumber = t('Required')
+  /* THE DOCUMENT IS THE ONLY THING THIS SCREEN EXISTS FOR. A reviewer
+     approving a number somebody typed about themselves is not a review.
+
+     The GLCP number and the photograph are no longer gates. The number is
+     asked at the door and lives on the credential row; a photograph was
+     REQUIRED here while nothing uploaded it at all, and it is set from the
+     workspace header, so a clinician was held at a form by a field that
+     could not be satisfied in a way anybody would ever see. */
   if (!form.certificateName) errors.certificateName = t('Upload your professional certificate')
-  if (!photo && !savedPhoto) errors.photo = t('A photo is shown to patients during booking')
 
   const valid = Object.keys(errors).length === 0
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
@@ -259,14 +281,10 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
         <p className="w-lead">{t('Complete your professional registration to get started.')}</p>
 
         <div className="w-form">
-          <Field label={t('Full name')} error={err('fullName')}>
-            <input className="w-input" value={form.fullName} onChange={(e) => set({ fullName: e.target.value })} onBlur={() => blur('fullName')} />
-          </Field>
-          <Field label={t('Email')} hint={t('must match GLCP certification email')} error={err('email')}>
-            <input className="w-input" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} onBlur={() => blur('email')} />
-          </Field>
+          {/* The name and the address used to open this form. They are on the
+              account already — see the note on `form`. */}
           <Field label={t('Professional body')}>
-            <select className="w-input" value={registry} onChange={(e) => { const r = e.target.value as 'CRP' | 'Ordine'; setRegistry(r); setPracticeCountry(r === 'CRP' ? 'BR' : 'IT'); set({ licenceRegion: '' }) }}>
+            <select className="w-input" value={registry} onChange={(e) => { const r = e.target.value as 'CRP' | 'Ordine'; setRegistry(r); setPracticeCountry(practiceCountryFor(r)); set({ licenceRegion: '' }) }}>
               <option value="CRP">{t('CRP — Conselho Regional de Psicologia (Brazil)')}</option>
               <option value="Ordine">{t('Ordine degli Psicologi (Italy)')}</option>
             </select>
@@ -309,10 +327,15 @@ function Registration({ account, cred, onSubmit, onCredChanged }: {
           <Field label={t('Insurer and policy number')}>
             <input className="w-input" value={insuranceRef} onChange={(e) => setInsuranceRef(e.target.value)} placeholder={t('insurer · policy number')} />
           </Field>
-          <Field label={t('GLCP certification number')} hint={t('cross-validated with the training platform')} error={err('glcpNumber')}>
+          {/* Optional here, and asked at the door. It is kept on this screen
+              for the account that reaches it without one. */}
+          <Field label={t('GLCP certification number (optional)')} hint={t('cross-validated with the training platform')} error={err('glcpNumber')}>
             <input className="w-input" value={form.glcpNumber} onChange={(e) => set({ glcpNumber: e.target.value })} onBlur={() => blur('glcpNumber')} />
           </Field>
-          <Field label={t('Profile photo')} hint={t('shown to patients during booking · 400×400 min')} error={err('photo')}>
+          {/* Optional. It was required while nothing uploaded it — see the
+              note on `errors`. It is saved now, and settable from the
+              workspace header too. */}
+          <Field label={t('Profile photo (optional)')} hint={t('shown to patients during booking · 400×400 min')} error={err('photo')}>
             <div className="w-upload">
               {(photo?.preview ?? savedPhoto) && <img className="w-upload__thumb" src={photo?.preview ?? savedPhoto ?? ''} alt="" />}
               <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => readPhoto(e.target.files?.[0])} />

@@ -8,6 +8,19 @@
         screen 'Sou terapeuta'." — and the two asked for different shapes of
         the same number, so what was typed at the door could not be checked
         by a reviewer at all.
+
+        THE ANSWER WAS THE WRONG WAY ROUND, and the owner said so on
+        2026-12-03: "na parte do registro do terapeuta temos uma tela extra
+        com várias informações duplicadas, como nome, email etc. idealmente
+        poderíamos eliminar essas telas seguintes e somente colocar os campos
+        únicos como import de documento e crp na mesma tela do registro."
+
+        The complaint was being asked TWICE, and the screen that survived was
+        the one that also asked for the name and the address over again. So
+        the number is asked ONCE, at the door, with its shape checked —
+        which is what was wrong with asking it there the first time — and
+        the screen behind the door is a way back for an account that arrives
+        with no document, not a step on the way in.
      · "The second screen for therapists, I would put the same dark tint and
         the same woman with fire background. Now it seems to still be the
         'old' version of the app."
@@ -45,15 +58,52 @@ const css = readFileSync('src/ui2/workspace2.css', 'utf8')
 /* ------------------------------------------- asked once, not twice ------ */
 console.log('\n--- the registration number ---')
 
-ok(!/CRP \/ CFP registration/.test(door), 'the door no longer asks for a registration number')
-ok(!/setCrp/.test(door), '…and keeps no state for one')
-ok(!/'crp'/.test(door), '…and it is not one of the fields the button can scroll to')
-ok(!/crp: crp\.trim\(\)/.test(door), '…and nothing is sent with the sign-up')
-/* It is still asked — once, on the screen that validates it and asks for the
-   region beside it. */
-ok(/CRP registration number/.test(onbCode), 'the professional screen asks for it')
-ok(/isBareRegistrationNumber\(form\.licenceNumber\)/.test(onbCode), '…and checks its shape')
-ok(/CRP region/.test(onbCode), '…beside the region, which is why the digits are asked alone')
+/* ---- asked ONCE, and at the door ---------------------------------------
+   The whole of a clinician's registration is on one screen: the register
+   decides what the number means, the number is checked, the region is a
+   field of its own, and the certificate is attached. */
+ok(/CRP registration number/.test(door), 'the door asks for the registration number')
+ok(/isBareRegistrationNumber\(licence\)/.test(door), '…and checks its shape, which it never used to')
+ok(/CRP region/.test(door), '…beside the region, which is why the digits are asked alone')
+ok(/t\('Professional body'\)/.test(door), 'the register is asked, because the number means nothing without it')
+ok(/CRP_REGIONS : ORDINE_REGIONS/.test(door), '…and it chooses which list of regions applies')
+ok(/setRegion\(''\)/.test(door), 'changing the register clears the region, which is a different list entirely')
+ok(/t\('Professional certificate'\)/.test(door), 'the certificate is attached here')
+ok(/accept="\.pdf,\.jpg,\.jpeg,\.png"/.test(door), '…as a file, and only the kinds a reviewer can read')
+ok(/crp: asTherapist \? licence\.trim\(\)/.test(door), 'the number goes with the sign-up, into the credential row')
+ok(/uploadCredentialDoc\(certificate\)/.test(door), 'the file is uploaded the moment there is a session to upload it under')
+ok(/dp\.submitCredentials\(licence\.trim\(\), \[doc\]\)/.test(door), '…and the row is completed with the document behind the number')
+/* A failed upload is a file to choose again, never an account to lose. */
+ok(
+  /The account was created; its credentials were not completed/.test(readFileSync('src/auth/AuthScreen.tsx', 'utf8')),
+  'and a credential step that fails does not undo the account',
+)
+ok(
+  /problems\.certificate = t\('Attach your professional certificate\.'\)/.test(door),
+  'no account is created with no document behind the number',
+)
+/* The declaration moved with the fields it is about. `attested_at` is the
+   moment somebody made a statement about themselves, so the door must not
+   record one it never showed them. */
+ok(/I confirm that I am registered and authorised to practise/.test(door), 'the declaration is on the door')
+ok(/problems\.attested = /.test(door), '…and the button does not fire until it is ticked')
+ok(/attestedAt: Date\.now\(\)/.test(door), 'and the date recorded is the moment they ticked it')
+ok(
+  door.indexOf('auth__declare') > door.indexOf('auth__filefield'),
+  'it comes last, because a declaration is about what is written above it',
+)
+
+/* ---- and the screen behind it asks for NOTHING it already has ---------- */
+ok(!/label=\{t\('Full name'\)\}/.test(onbCode), 'the professional screen no longer asks for the name')
+ok(!/label=\{t\('Email'\)\}/.test(onbCode), '…nor for the address')
+ok(!/form\.fullName/.test(onbCode), '…and keeps no second copy of either')
+ok(!/form\.email/.test(onbCode), '…really neither')
+ok(/CRP registration number/.test(onbCode), 'it still asks for the document and the number it belongs to')
+ok(/isBareRegistrationNumber\(form\.licenceNumber\)/.test(onbCode), '…and still checks the shape')
+ok(
+  /from '\.\.\/b2b\/registers'/.test(door) && /from '\.\.\/b2b\/registers'/.test(onbCode),
+  'both read the same two registers, or one would accept a region the other refuses',
+)
 
 /* ------------------------------------------------- the photograph ------- */
 console.log('\n--- the profile photo is actually saved ---')
@@ -63,6 +113,12 @@ ok(/dp\.setMyAvatar\(/.test(onbCode), '…and uploaded, which is what the bookin
 ok(!/photoDataUrl/.test(onbCode), 'the base64 data URL is gone from the form')
 ok(!/readAsDataURL/.test(onbCode), '…and nothing reads the file into a string any more')
 ok(/getMyAvatarUrl\(\)/.test(onbCode), 'a photograph already on the server satisfies the field')
+/* AND IT IS NOT A GATE. "No need for photo yet" was right twice over: it was
+   required while nothing uploaded it, so the field could not be satisfied in
+   a way anybody would ever see. */
+ok(!/errors\.photo = /.test(onbCode), 'and no clinician is held at the form by it')
+ok(!/errors\.glcpNumber = /.test(onbCode), 'nor by a GLCP number the door has already asked for')
+ok(/glcpNumber: String\(form\.glcpNumber/.test(onbCode), 'and the GLCP number reaches the server, where the reviewer is')
 ok(
   /could not be saved/.test(onb),
   'and a failed upload says so instead of losing the picture silently',

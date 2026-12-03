@@ -153,6 +153,12 @@ export const IT_CORPORATE: Record<string, string> = {
   'used by {name}': 'usato da {name}',
   'a therapist': 'un terapeuta',
   'On your list': 'Nella tua lista',
+  /* Cosa significa per il datore di lavoro: se le sue persone possono
+     prenotare questa persona oggi. L’esame delle credenziali è nostro. */
+  'Bookable': 'Prenotabile',
+  'In review by goodloop': 'In verifica da goodloop',
+  'Documents requested': 'Documenti richiesti',
+  'Not approved': 'Non approvato',
   'Nobody yet. A therapist appears here the moment they redeem one of your codes.': 'Ancora nessuno. Un terapeuta compare qui appena usa uno dei tuoi codici.',
   'Licence': 'Iscrizione all’albo',
   'On the list since': 'In lista dal',
@@ -543,6 +549,12 @@ export const PT_CORPORATE: Record<string, string> = {
   'used by {name}': 'usado por {name}',
   'a therapist': 'um terapeuta',
   'On your list': 'Na sua lista',
+  /* O que isso significa para a empresa: se as pessoas dela podem
+     agendar com essa pessoa hoje. A análise das credenciais é nossa. */
+  'Bookable': 'Disponível para agendamento',
+  'In review by goodloop': 'Em análise pela goodloop',
+  'Documents requested': 'Documentos solicitados',
+  'Not approved': 'Não aprovado',
   'Nobody yet. A therapist appears here the moment they redeem one of your codes.': 'Ninguém ainda. Um terapeuta aparece aqui assim que usar um dos seus códigos.',
   'Licence': 'Registro profissional',
   'On the list since': 'Na lista desde',

@@ -16,6 +16,15 @@ import { useCallback, useEffect, useState } from 'react'
 import { useI18n, fmtDate } from '../i18n'
 import { useDataProvider, type CompanyTherapist, type TherapistActivationCode } from '../data/provider'
 
+/** What a credential state means to the employer, in the employer's terms:
+    whether its people can book this person today. */
+function therapistStatus(s: CompanyTherapist['status'], t: (s: string) => string): string {
+  if (s === 'approved') return t('Bookable')
+  if (s === 'rejected') return t('Not approved')
+  if (s === 'more_info') return t('Documents requested')
+  return t('In review by goodloop')
+}
+
 export function CompanyTherapists({ companyId, actor }: { companyId?: string; actor?: string }) {
   const { t } = useI18n()
   const dp = useDataProvider()
@@ -120,6 +129,13 @@ export function CompanyTherapists({ companyId, actor }: { companyId?: string; ac
             <tr>
               <th>{t('Therapist')}</th>
               <th>{t('Licence')}</th>
+              {/* WHY A NAME HERE MAY STILL NOT BE BOOKABLE. A clinician
+                  redeems a code the moment the company sends it; the
+                  credential review is ours and takes as long as it takes. So
+                  the list and the bookable list are not the same list, and
+                  without this column HR saw a name, heard nothing from its
+                  people, and had no way to tell which of the two it was. */}
+              <th>{t('Status')}</th>
               <th>{t('On the list since')}</th>
               <th />
             </tr>
@@ -129,6 +145,7 @@ export function CompanyTherapists({ companyId, actor }: { companyId?: string; ac
               <tr key={p.id}>
                 <td>{p.name}</td>
                 <td className="c-mono">{p.crp}</td>
+                <td>{therapistStatus(p.status, t)}</td>
                 <td>{fmtDate(p.addedAt)}</td>
                 <td className="c-right">
                   <button className="c-link c-link--danger" disabled={busy} onClick={() => void remove(p)}>{t('Remove')}</button>

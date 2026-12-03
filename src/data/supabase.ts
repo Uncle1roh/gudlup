@@ -97,7 +97,8 @@ function mapCrisis(r: any): CrisisResource {
 function mapProfessional(r: any): ProfessionalRecord {
   return {
     id: r.id, registration: r.crp ?? '', registry: r.registry === 'Ordine' ? 'Ordine' : r.registry === 'CRP' ? 'CRP' : null,
-    registryRegion: r.registry_region ?? null, status: r.status ?? 'pending',
+    registryRegion: r.registry_region ?? null, glcpNumber: r.glcp_number ?? null,
+    status: r.status ?? 'pending',
     verifiedAt: r.verified_at ? toMs(r.verified_at) : r.approved_at ? toMs(r.approved_at) : null,
     practiceCountry: r.practice_country ?? null, attestedAt: r.attested_at ? toMs(r.attested_at) : null,
     insuranceExpiresAt: r.insurance_expires_at ?? null, insuranceDoc: r.insurance_doc ?? null,
@@ -253,6 +254,24 @@ let lightRefused = false
 /** Said once per page load, not once per read: the contract is asked for on
     every app start and a sentence repeated forty times is noise. */
 let warnedNoConvention = false
+/* Said once, naming the script, when the two functions a company panel
+   reads its clinicians through are not on this database. Without this the
+   screen is simply empty again — the exact symptom script 50 fixes — and
+   nothing anywhere says why. */
+let warnedNoHrTherapists = false
+function warnNoHrTherapists(error: { code?: string; message: string }): void {
+  if (warnedNoHrTherapists) return
+  warnedNoHrTherapists = true
+  const missing = error.code === 'PGRST202' || /could not find the function/i.test(error.message)
+  console.warn(
+    missing
+      ? '[goodloop] hr_company_therapists() does not exist in this database, so a company panel '
+        + 'shows no clinicians at all. Run '
+        + 'supabase/50-a-company-administers-its-own-clinicians.sql.'
+      : '[goodloop] Could not read this company’s clinicians: ' + error.message,
+  )
+}
+
 let lightCache: { at: number; rows: CatalogProtocol[] } | null = null
 let lightInFlight: Promise<CatalogProtocol[] | null> | null = null
 
@@ -1160,19 +1179,29 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
     /* --- a company's therapists ---
        "my company" is the company_id on the caller's own profile: the id a
        screen must never be allowed to pass for somebody else. */
+    /* ONE FUNCTION, NOT THREE JOINED TABLES (supabase/50).
+
+       This asked PostgREST for `company_therapists -> therapists!inner ->
+       profiles!inner`, because the panel prints a name and a registration
+       number and those live in the other two tables. HR may read neither —
+       own row, or an admin — and an INNER join to a table you cannot read
+       returns NOTHING, so the company's therapist list was empty while the
+       codes beside it were not: that join to the redeemer's name is OUTER,
+       which is why a used code read "used by a therapist".
+
+       The policies are right and stay. `hr_company_therapists()` answers
+       exactly what the screen asks and nothing else — no booking, no session
+       count, no word a clinician wrote. */
     async listCompanyTherapists(companyId?: string) {
       const cid = companyId ?? (await myCompanyId())
       if (!cid) return []
-      const { data, error } = await sb
-        .from('company_therapists')
-        .select('added_at, therapists!inner(id, crp, status, profiles!inner(name))')
-        .eq('company_id', cid)
-      if (error) return []
+      const { data, error } = await sb.rpc('hr_company_therapists', { p_company: cid })
+      if (error) { warnNoHrTherapists(error); return [] }
       return (data ?? []).map((r: Record<string, any>) => ({
-        id: String(r.therapists.id),
-        name: String(r.therapists.profiles?.name ?? ''),
-        crp: String(r.therapists.crp ?? ''),
-        status: r.therapists.status,
+        id: String(r.id),
+        name: String(r.name ?? ''),
+        crp: String(r.crp ?? ''),
+        status: r.status,
         addedAt: toMs(r.added_at),
       })) as CompanyTherapist[]
     },
@@ -1185,19 +1214,18 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
     async listCompanyTherapistCodes(companyId?: string) {
       const cid = companyId ?? (await myCompanyId())
       if (!cid) return []
-      const { data, error } = await sb
-        .from('therapist_activation_codes')
-        .select('*, therapists(profiles(name))')
-        .eq('company_id', cid)
-        .order('created_at', { ascending: false })
-      if (error) return []
+      /* The same function-shaped read as the list above, for the same
+         reason: the row was always readable by its own company, the NAME of
+         the clinician who redeemed it never was. */
+      const { data, error } = await sb.rpc('hr_therapist_activation_codes', { p_company: cid })
+      if (error) { warnNoHrTherapists(error); return [] }
       return (data ?? []).map((r: Record<string, any>) => ({
         code: String(r.code),
-        companyId: String(r.company_id),
+        companyId: cid,
         createdAt: toMs(r.created_at),
         createdBy: r.created_by ?? undefined,
         usedBy: r.used_by ?? undefined,
-        usedByName: r.therapists?.profiles?.name ?? undefined,
+        usedByName: r.used_by_name ?? undefined,
         usedAt: r.used_at ? toMs(r.used_at) : undefined,
         revokedAt: r.revoked_at ? toMs(r.revoked_at) : undefined,
       })) as TherapistActivationCode[]
@@ -1228,6 +1256,9 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       if (answer === 'REVOKED') return { ok: false as const, reason: 'revoked' as const }
       if (answer === 'ALREADY_USED') return { ok: false as const, reason: 'already-used' as const }
       if (answer === 'NOT_A_THERAPIST') return { ok: false as const, reason: 'not-a-therapist' as const }
+      /* Already on that company's list (supabase/50). The code was NOT
+         consumed, which is the difference between this and 'already-used'. */
+      if (answer === 'ALREADY_ON_LIST') return { ok: false as const, reason: 'already-on-list' as const }
       return { ok: false as const, reason: 'unknown' as const }
     },
 
@@ -1986,6 +2017,7 @@ export function createSupabaseProvider(url: string, anonKey: string): DataProvid
       const row: Record<string, unknown> = {}
       if (patch.registry !== undefined) row.registry = patch.registry
       if (patch.registryRegion !== undefined) row.registry_region = patch.registryRegion
+      if (patch.glcpNumber !== undefined) row.glcp_number = patch.glcpNumber
       if (patch.practiceCountry !== undefined) row.practice_country = patch.practiceCountry
       if (patch.attestedAt !== undefined) row.attested_at = toIso(patch.attestedAt)
       if (patch.insuranceExpiresAt !== undefined) row.insurance_expires_at = patch.insuranceExpiresAt

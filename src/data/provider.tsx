@@ -38,7 +38,10 @@ export interface TherapistActivationCode {
 
 export type RedeemResult =
   | { ok: true; companyId: string }
-  | { ok: false; reason: 'unknown' | 'revoked' | 'already-used' | 'not-a-therapist' }
+  /* `already-on-list` is not a failure of the code — it is the true
+     answer, and the code it was asked about stays unused so the company
+     can still give it to somebody else (supabase/50). */
+  | { ok: false; reason: 'unknown' | 'revoked' | 'already-used' | 'not-a-therapist' | 'already-on-list' }
 
 /** One address an employer has approved. Nothing about an ACCOUNT is here —
     not whether one exists, not what it did. HR keeps the list; the app reads

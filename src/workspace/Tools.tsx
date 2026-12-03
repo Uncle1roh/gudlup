@@ -361,6 +361,7 @@ function CompanyActivation() {
           text:
             res.reason === 'revoked' ? t('That code was revoked. Ask the company for a new one.')
             : res.reason === 'already-used' ? t('That code has already been used by someone else.')
+            : res.reason === 'already-on-list' ? t('You are already on this company’s list. The code was not used, so they can still give it to someone else.')
             : res.reason === 'not-a-therapist' ? t('Only a verified clinician account can join a company list.')
             : t('That code does not exist. Check it and try again.'),
         })

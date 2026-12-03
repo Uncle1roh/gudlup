@@ -443,6 +443,15 @@ const ROWS: Row[] = [
   ['That code was revoked. Ask the company for a new one.', 'Il codice è stato revocato. Chiedine uno nuovo all’azienda.', 'Esse código foi revogado. Peça um novo à empresa.'],
   ['That code has already been used by someone else.', 'Il codice è già stato usato da qualcun altro.', 'Esse código já foi usado por outra pessoa.'],
   ['Only a verified clinician account can join a company list.', 'Solo un account professionale verificato può entrare nell’elenco di un’azienda.', 'Só uma conta profissional verificada pode entrar na lista de uma empresa.'],
+  /* Non è un codice sbagliato: è la risposta vera, e il codice resta da
+     usare (supabase/50). */
+  ['You are already on this company’s list. The code was not used, so they can still give it to someone else.',
+    'Sei già nell’elenco di questa azienda. Il codice non è stato usato: possono ancora darlo a qualcun altro.',
+    'Você já está na lista desta empresa. O código não foi usado, então eles ainda podem dar para outra pessoa.'],
+  /* Facoltativi: la porta li chiede, e questa schermata è solo la via di
+     ritorno per chi arriva senza documento. */
+  ['GLCP certification number (optional)', 'Numero di certificazione GLCP (facoltativo)', 'Número de certificação GLCP (opcional)'],
+  ['Profile photo (optional)', 'Foto del profilo (facoltativo)', 'Foto do perfil (opcional)'],
   ['That code does not exist. Check it and try again.', 'Il codice non esiste. Controllalo e riprova.', 'Esse código não existe. Confira e tente de novo.'],
   ['Join a company list', 'Entra nell’elenco di un’azienda', 'Entrar na lista de uma empresa'],
   ['Enter the activation code a company gave you. Their employees will be able to book you; the company never sees who books you or anything about the sessions.',

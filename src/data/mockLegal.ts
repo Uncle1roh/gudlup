@@ -76,7 +76,8 @@ function fresh(): MockLegalState {
     ],
     crisis: DEFAULT_CRISIS.map((c) => ({ ...c })),
     professional: {
-      id: 'th-demo', registration: 'CRP 04/45821', registry: 'CRP', registryRegion: '04', status: 'approved',
+      id: 'th-demo', registration: 'CRP 04/45821', registry: 'CRP', registryRegion: '04',
+      glcpNumber: 'GLCP-2026-0041', status: 'approved',
       verifiedAt: Date.now() - 40 * DAY, practiceCountry: null, attestedAt: null, insuranceExpiresAt: null,
       insuranceDoc: null, termsVersion: null, termsAcceptedAt: null,
       /* The demo clinician has already written their informed-consent form,

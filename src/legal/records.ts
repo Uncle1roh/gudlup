@@ -206,6 +206,9 @@ export interface ProfessionalRecord {
   registration: string
   registry: 'CRP' | 'Ordine' | null
   registryRegion: string | null
+  /** The GLCP training number, cross-validated with the training
+      platform by the reviewer. */
+  glcpNumber: string | null
   status: 'pending' | 'approved' | 'rejected' | 'more_info'
   verifiedAt: number | null
   practiceCountry: string | null
@@ -220,6 +223,7 @@ export interface ProfessionalRecord {
 export interface ProfessionalPatch {
   registry?: 'CRP' | 'Ordine'
   registryRegion?: string
+  glcpNumber?: string | null
   practiceCountry?: string
   attestedAt?: number
   insuranceExpiresAt?: string | null

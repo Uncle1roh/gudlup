@@ -34,3 +34,12 @@ create or replace function auth.role() returns text
 
 grant usage on schema auth to anon, authenticated;
 grant usage on schema public to anon, authenticated;
+
+-- Supabase grants `anon` and `authenticated` ordinary table privileges and
+-- leaves RLS to do the deciding; a bare server grants nothing, so every
+-- policy in setup.sql would be tested behind a permission error instead of
+-- behind the policy. These are the default privileges that make RLS the only
+-- gate here too, as it is in production. Default privileges, not a one-off
+-- grant: setup.sql creates its tables after this file runs.
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;

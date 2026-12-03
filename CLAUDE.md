@@ -47,6 +47,28 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   professional support is said once, in Perfil. The exception is a person a
   clinician connected from their own console — a link in use never loses its
   stops, whatever the company contract later says.
+- A CLINICIAN REGISTERS ONCE, AT THE DOOR (owner, 2026-12-03). The register,
+  the number, its region, the GLCP number and the certificate are asked on the
+  sign-up form, beside the name and the address — not on a screen behind it
+  that asked for both again. `workspace/Onboarding.tsx` (TH-ON-1) is the way
+  back for an account that arrives with no document, never a step on the way
+  in, and it asks for nothing the product already has. A credential step that
+  fails never undoes the account.
+- WHAT A COMPANY READS ABOUT ITS OWN CLINICIANS goes through
+  `hr_company_therapists()` and `hr_therapist_activation_codes()`
+  (supabase/50). HR may not read `profiles` or `therapists` and never will —
+  an employer has no business in either — so joining them is how that panel
+  came to be empty while the codes beside it were not. Never widen a policy to
+  draw a screen.
+- AN ACTIVATION CODE IS REFUSED, AND LEFT UNUSED, for a clinician already on
+  that company's list (`ALREADY_ON_LIST`). The pair is the key, so a second
+  code never made a second row — it only burned a code and read, on the
+  company's own screen, as the same person registering twice. The clinician's
+  own code, re-entered, stays idempotent.
+- A COMPANY CODE's stem is up to 18 characters and may carry hyphens between
+  its parts; the YEAR anchors the shape, never the first hyphen. It was the
+  first word of the name and 8 characters, which is where a naming of ours
+  stopped fitting.
 - A THERAPIST IS AVAILABLE TO THE COMPANY THAT REGISTERED THEM AND TO NOBODY
   ELSE (owner, 2026-12-02). The contract comes first; we approve the
   clinician's credentials; the company issues an activation code, which the

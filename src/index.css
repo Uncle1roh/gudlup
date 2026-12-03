@@ -1260,6 +1260,31 @@ h2.display { font-size: clamp(24px, 7vw, 30px); }
 .auth__fields { display: flex; flex-direction: column; gap: 10px; }
 .auth__input { width: 100%; box-sizing: border-box; background: var(--mist-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px; font-size: 15px; color: var(--ink); font-family: inherit; }
 .auth__input:focus { outline: none; border-color: var(--aura); background: #fff; }
+/* THE CERTIFICATE, which a clinician attaches at the door (owner,
+   2026-12-03). A file input draws its own button and its own "no file
+   chosen", in the browser's language and never in the door's, so the
+   input is hidden and the label is the field: it looks like the inputs
+   above it and it prints the chosen filename, which is the only part
+   anybody reads. */
+.auth__file {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  width: 100%; box-sizing: border-box;
+  background: var(--mist-2); border: 1px dashed var(--line);
+  border-radius: var(--r-sm); padding: 12px 14px;
+  font-size: 15px; color: var(--ink);
+}
+/* The clinician's declaration, last on their form. */
+.auth__declare {
+  display: flex; gap: 10px; align-items: flex-start; cursor: pointer;
+  font-size: 12.5px; line-height: 1.45; color: var(--slate);
+}
+.auth__declare input { margin-top: 2px; flex: none; }
+.auth.auth--hero.su-studio .auth__declare { color: var(--su-muted); }
+.auth__filefield { display: block; cursor: pointer; }
+.auth__filefield:hover .auth__file { border-color: var(--aura); }
+/* One line, whatever the file is called: a phone photograph carries a
+   forty-character name and it must not push the card wider. */
+.auth__filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* --- who is registering ---------------------------------------------------
    Two buttons on the public door: the people who listen, and the clinicians
    who work in it. It decides the role the account is created with. */
@@ -3761,6 +3786,15 @@ td, th { overflow-wrap: anywhere; }
 .auth.auth--hero.su-studio .auth__fine,
 .auth.auth--hero.su-studio .auth__code { color: var(--su-muted); }
 .auth.auth--hero.su-studio .auth__req { color: var(--su-accent); }
+/* The certificate field, on the photograph. */
+.auth.auth--hero.su-studio .auth__file {
+  min-height: 48px;
+  border-radius: var(--door-r-field);
+  border: 1px dashed var(--door-edge);
+  background: var(--door-well);
+  color: var(--door-ink);
+  font-size: 16px;
+}
 .auth.auth--hero.su-studio .auth__code.is-ok { color: var(--su-accent-2); }
 
 /* The language picker is a native select: its popup is drawn by the

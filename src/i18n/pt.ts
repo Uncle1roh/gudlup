@@ -73,6 +73,14 @@ export const PT: Record<string, string> = {
   'Enter your name.': 'Informe seu nome.',
   'Enter your full name.': 'Informe seu nome completo.',
   'Enter your registration number.': 'Informe seu número de registro.',
+  /* O cadastro do terapeuta acontece todo na porta (owner, 2026-12-03):
+     a tela de trás não pede mais nome e e-mail de novo. */
+  'Choose the region you are registered in.': 'Escolha a região do seu registro.',
+  'Enter your GLCP certification number.': 'Informe seu número de certificação GLCP.',
+  'Attach your professional certificate.': 'Anexe seu certificado profissional.',
+  'Confirm the declaration to continue.': 'Confirme a declaração para continuar.',
+  'Insurance expiry date (optional)': 'Vencimento do seguro (opcional)',
+  'Insurer and policy number (optional)': 'Seguradora e número da apólice (opcional)',
   'Enter the company code.': 'Informe o código da empresa.',
   'Choose how the audio should address you.': 'Escolha como o áudio deve falar com você.',
   'Fill in the fields marked above to continue.': 'Preencha os campos marcados acima para continuar.',

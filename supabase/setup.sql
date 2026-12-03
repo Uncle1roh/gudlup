@@ -228,6 +228,24 @@ begin
   if v_row.revoked_at is not null then return 'REVOKED'; end if;
   if v_row.used_at is not null and v_row.used_by <> v_therapist then return 'ALREADY_USED'; end if;
 
+  -- ALREADY ON THIS COMPANY'S LIST (supabase/50). The key is (company,
+  -- therapist), so a second code never made a second row — but it was marked
+  -- used and reported success, so the company's own screen showed two codes
+  -- spent for one clinician, which reads exactly like the same person
+  -- registering twice, and a code it could have given to somebody else was
+  -- gone. Refused, and the code stays UNUSED.
+  --
+  -- The clinician's OWN code, re-entered, is not caught by this: that is
+  -- somebody pressing the button twice, and it stays idempotent.
+  if v_row.used_by is distinct from v_therapist
+     and exists (
+       select 1 from company_therapists
+        where company_id = v_row.company_id and therapist_id = v_therapist
+     )
+  then
+    return 'ALREADY_ON_LIST';
+  end if;
+
   insert into company_therapists (company_id, therapist_id)
        values (v_row.company_id, v_therapist)
   on conflict do nothing;
@@ -237,6 +255,85 @@ begin
    where code = v_row.code;
 
   return 'OK:' || v_row.company_id;
+end $$;
+
+-- WHAT A COMPANY READS ABOUT ITS OWN CLINICIANS (supabase/50).
+--
+-- The panel prints a name, a registration number and a date. The name is in
+-- `profiles` and the number is in `therapists`, and HR may read NEITHER —
+-- own row or an admin, both correct and both staying that way: an employer
+-- has no business reading the clinician table or the people table. An INNER
+-- join to a table you cannot read returns nothing, so the screen that lists
+-- a company's therapists was empty while the codes beside it were not (that
+-- join to the redeemer's name is OUTER, which is why a used code read "used
+-- by a therapist" and never by a person).
+--
+-- So: two functions that answer exactly what the screen asks. Opening
+-- `profiles` to HR to draw it would hand an employer every person row in the
+-- database.
+--
+-- WHAT THEY DO NOT RETURN, and cannot: which employee booked whom, how many
+-- sessions anybody had, or a word a clinician wrote. The data has no such
+-- field, which is what makes the promise at the foot of that screen true.
+--
+-- `status` is in the list on purpose. A clinician who redeemed a code but is
+-- still in credential review is ON the list and NOT bookable, and without it
+-- the screen showed a name with no explanation of the silence.
+create or replace function hr_company_therapists(p_company text default null)
+  returns table (
+    id       uuid,
+    name     text,
+    crp      text,
+    status   text,
+    added_at timestamptz
+  )
+  language plpgsql stable security definer set search_path = public as $$
+declare
+  v_co text := coalesce(nullif(trim(coalesce(p_company, '')), ''), my_company_id());
+begin
+  -- An admin may ask about any company; HR about its own and no other. A
+  -- company id in the argument is never trusted on its own.
+  if not (is_admin() or (is_hr() and v_co is not null and v_co = my_company_id())) then
+    raise exception 'only the company itself, or a goodloop admin'
+      using errcode = 'P0001', hint = 'HR_ONLY';
+  end if;
+  if v_co is null then return; end if;
+
+  return query
+    select p.id, p.name, t.crp, t.status::text, ct.added_at
+      from company_therapists ct
+      join therapists t on t.id = ct.therapist_id
+      join profiles p on p.id = t.id
+     where ct.company_id = v_co
+     order by p.name;
+end $$;
+
+create or replace function hr_therapist_activation_codes(p_company text default null)
+  returns table (
+    code         text,
+    created_at   timestamptz,
+    created_by   text,
+    used_by      uuid,
+    used_by_name text,
+    used_at      timestamptz,
+    revoked_at   timestamptz
+  )
+  language plpgsql stable security definer set search_path = public as $$
+declare
+  v_co text := coalesce(nullif(trim(coalesce(p_company, '')), ''), my_company_id());
+begin
+  if not (is_admin() or (is_hr() and v_co is not null and v_co = my_company_id())) then
+    raise exception 'only the company itself, or a goodloop admin'
+      using errcode = 'P0001', hint = 'HR_ONLY';
+  end if;
+  if v_co is null then return; end if;
+
+  return query
+    select c.code, c.created_at, c.created_by, c.used_by, p.name, c.used_at, c.revoked_at
+      from therapist_activation_codes c
+      left join profiles p on p.id = c.used_by
+     where c.company_id = v_co
+     order by c.created_at desc;
 end $$;
 
 -- Which therapists an employee may book: the ones THEIR OWN company
@@ -1770,6 +1867,11 @@ create trigger protocols_tier_guard
 alter table therapists add column if not exists verified_at            timestamptz;
 alter table therapists add column if not exists registry               text;      -- 'CRP' | 'Ordine'
 alter table therapists add column if not exists registry_region        text;
+-- The GLCP training number (supabase/50). It was asked for at registration
+-- and kept in the clinician's own browser, so the one person who needed it
+-- — the reviewer cross-validating it with the training platform — never saw
+-- it, and it was lost with the browser.
+alter table therapists add column if not exists glcp_number            text;
 alter table therapists add column if not exists practice_country       text;
 alter table therapists add column if not exists attested_at            timestamptz;
 alter table therapists add column if not exists insurance_expires_at   date;

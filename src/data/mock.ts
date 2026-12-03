@@ -786,6 +786,16 @@ export function createMockProvider(opts: { gamificationHistory?: boolean } = {})
         status: demoTherapist.status, addedAt: Date.now(),
       }
       if (hit.usedAt && hit.usedBy !== me.id) return { ok: false as const, reason: 'already-used' as const }
+      /* A SECOND CODE FROM A COMPANY THEY ARE ALREADY ON (supabase/50). The
+         list is keyed on (company, therapist), so this never made a second
+         row — it marked the code used and said "done", which on the company's
+         own screen reads as the same person registering twice and costs them
+         a code they could have given to somebody else. Their own code,
+         re-entered, is idempotent and still answers OK. */
+      if (hit.usedBy !== me.id
+          && companyTherapists.some((r) => r.companyId === hit.companyId && r.therapist.id === me.id)) {
+        return { ok: false as const, reason: 'already-on-list' as const }
+      }
       therapistCompanyCodes = therapistCompanyCodes.map((c) =>
         c.code === hit.code ? { ...c, usedBy: me.id, usedByName: me.name, usedAt: Date.now() } : c)
       if (!companyTherapists.some((r) => r.companyId === hit.companyId && r.therapist.id === me.id)) {

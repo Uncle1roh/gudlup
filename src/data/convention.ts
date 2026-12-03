@@ -24,7 +24,15 @@
    registry, one resolver — that is what the rest of this file is.
 
      1 · SHAPE.  `STEM-YYYY-XX`, uppercase.
-         STEM  the company's first word, A–Z/0–9, up to 8 characters.
+         STEM  the company's own naming: A–Z/0–9, up to 18 characters, and
+               hyphens between its parts. It was the first word of the
+               name and 8 characters, which is where a code of ours
+               stopped fitting (owner, 2026-12-03: "o campo de criar o
+               código de empresa precisa de 10 caracteres a mais do que
+               tem, ele está limitando e uma nomeclatura nossa não está
+               cabendo"). Ten more, and a hyphen is no longer a refusal:
+               a two-word naming is the ordinary case, and the YEAR is
+               what the shape is anchored on, not the first hyphen.
          YYYY  the year the convention STARTS. Renewal mints a new code; the
                old one dies with the old convention, which is what makes a
                leaked code self-limiting.
@@ -152,6 +160,9 @@ export function companyCodeSuffix(seed: string): string {
   return SUFFIX_ALPHABET[h % n] + SUFFIX_ALPHABET[Math.floor(h / n) % n]
 }
 
+/** The longest stem a code may carry, before the year. */
+const STEM_MAX = 18
+
 /** The company's first word, the shape a stem is allowed to take. */
 function stemOf(companyName: string): string {
   const stem = companyName
@@ -159,7 +170,7 @@ function stemOf(companyName: string): string {
     .replace(/[^A-Z0-9 ]/g, '')
     .split(/\s+/)
     .filter(Boolean)[0] ?? ''
-  return stem.slice(0, 8) || 'COMPANY'
+  return stem.slice(0, STEM_MAX) || 'COMPANY'
 }
 
 /**
@@ -175,13 +186,27 @@ export function generateCompanyCode(companyName: string, year = new Date().getFu
   return `${stem}-${year}-${companyCodeSuffix(`${stem}:${year}:${rotation}`)}`
 }
 
-/** The canonical shape, and the STEM-YYYY shape the first codes were issued in. */
-const CODE_RX = /^[A-Z0-9]{2,8}-(19|20)\d{2}(-[A-Z0-9]{2,4})?$/
+/** The canonical shape, and the STEM-YYYY shape the first codes were issued in.
+
+    The stem may be several hyphen-separated parts: what anchors the shape is
+    the YEAR, never the first hyphen, so a naming of ours with a hyphen in it
+    is a code and not a typo. Its total length is checked below, because a
+    regex counting characters across groups is a regex nobody can read. */
+const CODE_RX = /^[A-Z0-9]+(?:-[A-Z0-9]+)*-(19|20)\d{2}(-[A-Z0-9]{2,4})?$/
+
+/** Where the year begins, in a code that has one. */
+const YEAR_RX = /-(19|20)\d{2}(-[A-Z0-9]{2,4})?$/
 
 /** Well-formed — NOT the same as registered. This is the inline check that
     keeps a typo out of the field; `resolveCompanyCode` is the real answer. */
 export function looksLikeCompanyCode(raw: string): boolean {
-  return CODE_RX.test(normalizeCode(raw))
+  const code = normalizeCode(raw)
+  if (!CODE_RX.test(code)) return false
+  /* Everything before the year is the stem. Two characters at least, so a
+     stray letter and a year is still a typo; STEM_MAX at most, which is the
+     only thing the length rule is for. */
+  const at = YEAR_RX.exec(code)?.index ?? -1
+  return at >= 2 && at <= STEM_MAX
 }
 
 /* ------------------------------------------------------------ registry ----
