@@ -161,7 +161,9 @@ create or replace function my_company_id() returns text
 
 create or replace function is_hr() returns boolean
   language sql stable security definer set search_path = public as
-  $$ select exists (select 1 from profiles where auth_uid = auth.uid() and role = 'hr_admin') $$;
+  $$ select exists (select 1 from profiles
+                     where auth_uid = auth.uid() and role = 'hr_admin'
+                       and coalesce(active, true)) $$;
 
 -- The commercial team. Its console owns the two background photographs and
 -- nothing else in app_settings, so it needs a predicate of its own rather
@@ -175,7 +177,9 @@ create or replace function is_hr() returns boolean
 -- second copy of this function.
 create or replace function is_sales() returns boolean
   language sql stable security definer set search_path = public as
-  $$ select exists (select 1 from profiles where auth_uid = auth.uid() and role::text = 'sales') $$;
+  $$ select exists (select 1 from profiles
+                     where auth_uid = auth.uid() and role::text = 'sales'
+                       and coalesce(active, true)) $$;
 
 alter table therapist_activation_codes enable row level security;
 alter table company_therapists enable row level security;
@@ -204,9 +208,13 @@ drop policy if exists company_therapists_admin on company_therapists;
 create policy company_therapists_admin on company_therapists
   for all using (is_admin()) with check (is_admin());
 drop policy if exists company_therapists_hr on company_therapists;
+-- DELETE ONLY (supabase/51). CLAUDE.md: an employer never adds a name
+-- itself. `for all` let HR insert any therapist uuid, and public_therapists()
+-- then offered another customer's clinician to its employees. Reading goes
+-- through hr_company_therapists(); company_therapists_read still covers the
+-- company's own SELECT.
 create policy company_therapists_hr on company_therapists
-  for all using (is_hr() and company_id = my_company_id())
-  with check (is_hr() and company_id = my_company_id());
+  for delete using (is_hr() and company_id = my_company_id());
 
 -- The only way onto a list. SECURITY DEFINER so a therapist never needs read
 -- access to the code table: they present a code, and either they are enrolled
@@ -749,7 +757,18 @@ create policy therapists_select_own on therapists
   for select using (id = current_profile());
 drop policy if exists therapists_insert_own on therapists;
 create policy therapists_insert_own on therapists
-  for insert with check (id = current_profile());
+  -- PENDING, and nothing else (supabase/51). The note below says status is
+  -- the one column that must never be self-served, and for a while this
+  -- policy asked only for the id — so an account could insert itself
+  -- `approved` and read every company's requests. submit_credentials() is
+  -- SECURITY DEFINER and owns the real path; sign-up sends no status at all
+  -- and the column's default is 'pending', which a WITH CHECK sees.
+  for insert with check (
+    id = current_profile()
+    and status = 'pending'
+    and approved_at is null
+    and decided_at is null
+  );
 drop policy if exists therapists_admin on therapists;
 create policy therapists_admin on therapists
   for all using (is_admin()) with check (is_admin());
@@ -797,6 +816,32 @@ drop policy if exists consents_via_patient on patient_consents;
 create policy consents_via_patient on patient_consents
   for all using (patient_id in (select id from patients where therapist_id = current_profile()))
   with check (patient_id in (select id from patients where therapist_id = current_profile()));
+
+-- A PERSON CONNECTS THEMSELVES to a clinician (supabase/51). The policy
+-- above constrains therapist_id and says nothing about b2c_profile_id, so
+-- any account could point that column at any person and then write that
+-- person's sharing consent itself. The legitimate link is
+-- redeem_therapist_code(), where the PERSON enters the clinician's code and
+-- the row is written with b2c_profile_id = themselves — which is the only
+-- value this guard allows a client to write. A clinician's own private
+-- patient, with no Good Loop account behind it, keeps b2c_profile_id null.
+create or replace function patients_link_is_the_persons_own() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or is_admin() then return new; end if;
+  if tg_op = 'UPDATE' and new.b2c_profile_id is not distinct from old.b2c_profile_id then
+    return new;
+  end if;
+  if new.b2c_profile_id is not null and new.b2c_profile_id <> current_profile() then
+    raise exception 'a person connects themselves to a clinician, with that clinician''s code'
+      using errcode = 'P0001', hint = 'LINK_NOT_YOURS';
+  end if;
+  return new;
+end $$;
+drop trigger if exists patients_link_is_the_persons_own on patients;
+create trigger patients_link_is_the_persons_own
+  before insert or update on patients
+  for each row execute function patients_link_is_the_persons_own();
 
 drop policy if exists goals_via_patient on goals;
 create policy goals_via_patient on goals
@@ -1008,7 +1053,8 @@ create or replace function is_approved_therapist() returns boolean
   language sql stable security definer set search_path = public as
   $$ select exists (select 1 from therapists t
                     join profiles p on p.id = t.id
-                    where p.auth_uid = auth.uid() and t.status = 'approved') $$;
+                    where p.auth_uid = auth.uid() and t.status = 'approved'
+                      and coalesce(p.active, true)) $$;
 
 alter table session_requests enable row level security;
 drop policy if exists sr_insert_own on session_requests;
@@ -1043,11 +1089,35 @@ drop policy if exists sr_select_own on session_requests;
 create policy sr_select_own on session_requests
   for select using (profile_id = current_profile());
 drop policy if exists sr_therapist_read on session_requests;
+-- THE COMPANY WHOSE CLINICIAN READS IT (supabase/51, supabase/49). Every
+-- approved clinician used to read every company's requests — name, email
+-- and the free-text note. `company_id` is nullable here, and a request with
+-- no company is left as it was rather than hidden from everybody.
 create policy sr_therapist_read on session_requests
-  for select using (is_approved_therapist());
+  for select using (
+    is_approved_therapist()
+    and (
+      session_requests.company_id is null
+      or exists (
+        select 1 from company_therapists ct
+         where ct.company_id = session_requests.company_id
+           and ct.therapist_id = current_profile()
+      )
+    )
+  );
 drop policy if exists sr_therapist_claim on session_requests;
 create policy sr_therapist_claim on session_requests
-  for update using (is_approved_therapist())
+  for update using (
+    is_approved_therapist()
+    and (
+      session_requests.company_id is null
+      or exists (
+        select 1 from company_therapists ct
+         where ct.company_id = session_requests.company_id
+           and ct.therapist_id = current_profile()
+      )
+    )
+  )
   with check (claimed_by = current_profile());
 
 -- psychosocial: an employee may INSERT their own response. NOBODY selects the
@@ -1474,7 +1544,10 @@ end $$;
 
 drop trigger if exists appointments_only_our_therapists on appointments;
 create trigger appointments_only_our_therapists
-  before insert on appointments
+  -- ON UPDATE TOO (supabase/51): booking an allowed clinician and then
+  -- PATCHing therapist_id was enough to land a row, with a chosen
+  -- patient_name, in any other clinician's agenda.
+  before insert or update of therapist_id, profile_id on appointments
   for each row execute function appointments_only_our_therapists();
 
 -- ---------------------------------------------------------------------------
@@ -10678,7 +10751,9 @@ exception when duplicate_object then null; end $$;
 -- behave. Comparing text never touches the enum.
 create or replace function is_sales() returns boolean
   language sql stable security definer set search_path = public as
-  $$ select exists (select 1 from profiles where auth_uid = auth.uid() and role::text = 'sales') $$;
+  $$ select exists (select 1 from profiles
+                     where auth_uid = auth.uid() and role::text = 'sales'
+                       and coalesce(active, true)) $$;
 revoke all on function is_sales() from public;
 grant execute on function is_sales() to authenticated;
 
@@ -10982,6 +11057,39 @@ revoke all on function company_email_status(text, text) from public;
 grant execute on function company_email_status(text, text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- THE ADDRESS A PROFILE CARRIES IS THE ONE THAT SIGNED IN (supabase/51)
+--
+-- Both guards below judge `new.email`, and nothing used to bind that column
+-- to the identity behind the request: sign up with your own mailbox, insert
+-- the profile carrying a colleague's APPROVED address plus the company code,
+-- and the closed pilot was open.
+--
+-- The name sorts first on purpose. Postgres fires BEFORE row triggers in
+-- alphabetical order, so `profiles_bind_email` runs before
+-- profiles_company_roster_guard and profiles_require_company read the column.
+-- Two ways past it, the same two those guards already honour: the service
+-- role seeding a project, and an admin provisioning by hand.
+-- ---------------------------------------------------------------------------
+create or replace function profiles_bind_email() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare
+  v_signed_in text;
+begin
+  if auth.uid() is null or is_admin() then return new; end if;
+  if tg_op = 'UPDATE' and new.email is not distinct from old.email then
+    return new;
+  end if;
+  select u.email into v_signed_in from auth.users u where u.id = auth.uid();
+  if v_signed_in is null then return new; end if;
+  new.email := lower(v_signed_in);
+  return new;
+end $$;
+drop trigger if exists profiles_bind_email on profiles;
+create trigger profiles_bind_email
+  before insert or update on profiles
+  for each row execute function profiles_bind_email();
+
+-- ---------------------------------------------------------------------------
 -- The gate itself
 --
 -- Fires only when an account is being GIVEN a company — a sign-up, or a
@@ -11230,5 +11338,37 @@ grant execute on function hr_revoke_unlisted_members() to authenticated;
 -- after the ALTERs above (protocols.plain, asset_meta) a stale cache yields
 -- "Could not find the 'plain' column of 'protocols' in the schema cache" on
 -- the first Publish. This notify forces the reload immediately — no waiting,
+-- ---------------------------------------------------------------------------
+-- THE INTERNAL HELPERS ARE NOT AN API (supabase/51)
+--
+-- Each of these is SECURITY DEFINER, takes a user id and has no caller check,
+-- because it was written to be called BY a function that had already decided
+-- who was asking. On Supabase the EXECUTE grant lives on `anon` and
+-- `authenticated`, not on `public`, so the `revoke … from public` beside each
+-- definition left all ten reachable over /rest/v1/rpc: gam_user_metrics
+-- returned a named person's minutes and night sessions, and
+-- gam_pathway_challenge_progress paid out a reward. Their siblings
+-- credit_session() and gam_award() carry the second revoke; these did not.
+--
+-- Here at the end, where every one of them certainly exists. professional_card()
+-- and booked_times() are called from the client and stay as they are.
+-- ---------------------------------------------------------------------------
+do $$
+declare f text;
+begin
+  foreach f in array array[
+    'gam_user_metrics', 'gam_my_minutes', 'gam_addon_company',
+    'gam_pathway_challenge_progress', 'gam_collective_check',
+    'gam_benefit_available', 'gam_multiplier_at', 'gam_geo_consented',
+    'gam_in_challenge_scope', 'gam_company_addon'
+  ] loop
+    begin
+      execute format('revoke all on function %I from anon, authenticated', f);
+    exception when undefined_function or undefined_object then
+      raise notice 'skipped %, not present', f;
+    end;
+  end loop;
+end $$;
+
 -- no project restart. Safe to re-run.
 notify pgrst, 'reload schema';

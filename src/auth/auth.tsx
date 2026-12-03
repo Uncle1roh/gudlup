@@ -19,6 +19,15 @@ import { R_LOGIN } from '../components/ambient/stage'
 import { stashMockLegalProfile } from '../data/mockLegal'
 import { marketForCountry } from '../legal/market'
 
+/* WHAT A REFUSAL MAY BE LOGGED. PostgREST puts the rejected ROW in `details`,
+   so console.warn-ing a whole error object printed the person's address and
+   their company code on every failed sign-up. These three fields say which
+   guard spoke, which is the only thing the console is for here. */
+function diagnosis(e: unknown): { code?: string; hint?: string; message?: string } {
+  const x = (e ?? {}) as { code?: string; hint?: string; message?: string }
+  return { code: x.code, hint: x.hint, message: x.message }
+}
+
 export type Role = 'b2c_user' | 'therapist' | 'admin' | 'hr_admin' | 'sales'
 
 export interface AuthUser { id: string; email: string }
@@ -571,17 +580,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               throw new Error('This company has not opened its list of addresses yet, so nobody can register with its code. Ask your HR contact to add you to it.')
             /* Anything else is a database answer, not a sentence: it can
                carry a table, a policy or a constraint name, and that reaches
-               the person verbatim through `authErrorKey`. The detail goes to
-               the console for whoever is looking; the person gets something
-               they can act on. */
-            console.warn('[goodloop] Sign-up refused by the profiles insert:', pErr)
+               the person verbatim through `authErrorKey`. The diagnosis goes
+               to the console for whoever is looking; the person gets something
+               they can act on.
+
+               `details` is left out on purpose: PostgREST echoes the REJECTED
+               ROW back in it, so logging the whole object printed the address
+               and the company code into the console on every refusal. Code,
+               hint and message are what actually tell you which guard spoke. */
+            console.warn('[goodloop] Sign-up refused by the profiles insert:', diagnosis(pErr))
             throw new Error('We could not finish creating your account just now. Check the details and try again.')
           }
           profileWasMade = true
           if (role === 'therapist') {
             const { data: prof, error: gErr } = await sb.from('profiles').select('id').eq('auth_uid', uid).single()
             if (gErr) {
-              console.warn('[goodloop] Sign-up could not read back the profile it just wrote:', gErr)
+              console.warn('[goodloop] Sign-up could not read back the profile it just wrote:', diagnosis(gErr))
               throw new Error('We could not finish creating your account just now. Try again in a moment.')
             }
             const { error: tErr } = await sb.from('therapists').insert({

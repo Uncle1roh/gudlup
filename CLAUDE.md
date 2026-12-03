@@ -94,6 +94,30 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   And Capital da calma goes to the first city of EVERY ended month, so its
   answer grew by a city on 1 November while the proof still expected
   October to be running. Pin the settings; name the month.
+- A STATUS AND AN ADDRESS ARE NOT SELF-SERVICE (supabase/51). A clinician's
+  own INSERT must be `pending`, because the policy that asked only for the id
+  let an account make itself an APPROVED therapist and read every company's
+  session requests. `profiles.email` is bound to auth.users by
+  `profiles_bind_email`, because both roster guards judge that column and a
+  colleague's approved address, typed into it, opened the closed pilot.
+  `b2c_profile_id` on `patients` may only ever be the caller's own: the
+  person connects themselves with the clinician's code, and the clinician
+  never connects the person. `is_hr()`, `is_sales()` and
+  `is_approved_therapist()` all honour `active`, as `is_admin()` has since 44.
+- AN INTERNAL HELPER IS NOT AN API. A SECURITY DEFINER function that takes a
+  user id and checks no caller is reachable over /rest/v1/rpc unless EXECUTE
+  is revoked from `anon, authenticated` — NOT from `public`, which on Supabase
+  is not where the grant lives. Ten of them answered anybody: one returned a
+  named person's minutes, another paid out a challenge reward. Revoke from
+  both client roles beside every such definition, and add the function to
+  `supabase/tests/privilege_escalation.sql`, which asserts the whole surface.
+- WHAT setup.sql IS FOR. It is the file a new project is built from, so every
+  numbered script's effect belongs in it — `docs/ENVIRONMENTS.md` promises
+  exactly that. Scripts 41, 42 and 44 are NOT in it today, which means an
+  environment built as documented still lets a signed-in account PATCH its own
+  role to `admin`, and re-running setup.sql on a hardened database puts
+  `is_admin()` back to ignoring `active`. Mirror a script into setup.sql in
+  the same commit that writes it.
 
 ## Audio engine
 

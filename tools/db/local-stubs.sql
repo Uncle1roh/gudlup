@@ -43,3 +43,10 @@ grant usage on schema public to anon, authenticated;
 -- grant: setup.sql creates its tables after this file runs.
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
+
+-- Supabase also grants EXECUTE on every new function in `public` to both
+-- client roles. Without this, the `revoke ... from public` beside a function
+-- definition looks sufficient in the harness while the function is still
+-- reachable over /rest/v1/rpc on the real project — which is exactly the gap
+-- supabase/51 closed, and the proof of it needs this line to mean anything.
+alter default privileges in schema public grant execute on functions to anon, authenticated;
