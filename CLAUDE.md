@@ -100,9 +100,15 @@ ElevenLabs TTS, Vercel (hash routing — no SPA rewrite config needed).
   session requests. `profiles.email` is bound to auth.users by
   `profiles_bind_email`, because both roster guards judge that column and a
   colleague's approved address, typed into it, opened the closed pilot.
-  `b2c_profile_id` on `patients` may only ever be the caller's own: the
-  person connects themselves with the clinician's code, and the clinician
-  never connects the person. `is_hr()`, `is_sales()` and
+  A CLINICIAN HOLDS THE RECORD OF A PERSON WHO ASKED FOR THEM, and
+  `b2c_profile_id` on `patients` says who asked: the person connected
+  themselves with the clinician's code, booked a time in that clinician's
+  agenda, or opened a session request the clinician may read. "Only the
+  caller's own id" was this guard's first draft and it was wrong — it refused
+  `patientForAppointment`, whose call site swallows the error, so the plan,
+  the prescriptions and the notes silently had nowhere to live. A rule that
+  closes a hole is not finished until the legitimate path is PROVED, which is
+  what block 3 of the proof now does on both sides. `is_hr()`, `is_sales()` and
   `is_approved_therapist()` all honour `active`, as `is_admin()` has since 44.
 - AN INTERNAL HELPER IS NOT AN API. A SECURITY DEFINER function that takes a
   user id and checks no caller is reachable over /rest/v1/rpc unless EXECUTE

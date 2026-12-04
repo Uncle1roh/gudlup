@@ -164,6 +164,7 @@ declare
   failures text := '';
   vic uuid;
   att uuid;
+  ask uuid;
   r text;
 begin
   select id into vic from profiles where name = 'pe-victim';
@@ -212,9 +213,52 @@ begin
     failures := failures || E'\n  the person could no longer connect themselves with a code';
   end if;
 
+  -- THE TWO PLACES A CLINICIAN LEGITIMATELY WRITES SOMEBODY ELSE'S ID, which
+  -- the first draft of the guard refused: "only your own id" is not the rule.
+  -- Both are real call sites, and the first swallows its own error, so it
+  -- failed in silence until a probe database was asked the question directly.
+
+  -- (1) patientForAppointment (supabase.ts:625): the person books a time in
+  --     this clinician's agenda, and the clinician opens the booking.
+  perform pe_as('pe-victim');
+  r := pe_try(format(
+    'insert into appointments (therapist_id, profile_id, patient_name, company_id, starts_at)
+     values (%L, %L, %L, %L, now() + interval ''1 day'')',
+    att, vic, 'Victim', 'PE-ONE'));
+  if r <> 'ALLOWED' then
+    failures := failures || format(E'\n  the person could not book a time at all (%s)', r);
+  end if;
+  perform pe_as('pe-clin');
+  r := pe_try(format(
+    'insert into patients (therapist_id, b2c_profile_id, name, reason) values (%L, %L, %L, %L)',
+    att, vic, 'Victim', 'Scheduled session'));
+  if r <> 'ALLOWED' then
+    failures := failures || format(
+      E'\n  a clinician could not open the booking the person made (%s)', r);
+  end if;
+
+  -- (2) acceptSessionRequest (supabase.ts:840): the person asks for a session,
+  --     and a clinician who may read that request accepts it.
+  select id into ask from profiles where name = 'pe-attacker';
+  perform pe_as('pe-attacker');
+  r := pe_try(format(
+    'insert into session_requests (profile_id, requester_name, requester_email) values (%L, %L, %L)',
+    ask, 'pe-attacker', 'attacker@evil.test'));
+  if r <> 'ALLOWED' then
+    failures := failures || format(E'\n  the person could not ask for a session (%s)', r);
+  end if;
+  perform pe_as('pe-clin');
+  r := pe_try(format(
+    'insert into patients (therapist_id, b2c_profile_id, name, reason) values (%L, %L, %L, %L)',
+    att, ask, 'Asked', 'asked for a session'));
+  if r <> 'ALLOWED' then
+    failures := failures || format(
+      E'\n  a clinician could not accept a request the person opened (%s)', r);
+  end if;
+
   perform pe_nobody();
   if failures <> '' then raise exception 'patient linking:%', failures; end if;
-  raise notice 'ok  : a person connects themselves; nobody else connects them';
+  raise notice 'ok  : a person asks; a clinician holds the record; nobody else does';
 end $$;
 
 -- ---- 4. an employer removes a clinician, and never adds one ---------------
@@ -268,25 +312,32 @@ end $$;
 do $$
 declare
   failures text := '';
-  n int;
+  who text;
 begin
   perform pe_nobody();
   insert into session_requests (profile_id, company_id, requester_name, requester_email, note)
     values ((select id from profiles where name = 'pe-victim'), 'PE-ONE', 'Victim', 'victim@one.test', 'mine'),
            ((select id from profiles where name = 'pe-victim'), 'PE-TWO', 'Other',  'other@two.test',  'not mine');
 
+  -- Named, not counted: a count breaks when another block adds a row and says
+  -- nothing about WHICH request leaked. 'pe-attacker' is the company-less
+  -- request block 3 opened, and it is deliberately still readable — who
+  -- answers a request with no company behind it is the owner's question, not
+  -- something supabase/51 decided in a policy.
   perform pe_as('pe-clin');
   set local role authenticated;
-  select count(*) into n from session_requests;
+  -- collate "C": the order is the proof's, not the install's locale.
+  select coalesce(string_agg(requester_name, ',' order by requester_name collate "C"), '(none)')
+    into who from session_requests;
   reset role;
-  if n <> 1 then
-    failures := failures || format(E'\n  the clinician reads %s requests, expected only PE-ONE''s', n);
+  if who <> 'Victim,pe-attacker' then
+    failures := failures || format(
+      E'\n  the clinician reads %s, expected PE-ONE''s request and the company-less one', who);
   end if;
-  if exists (select 1 from (select note from session_requests) x where false) then null; end if;
 
   perform pe_nobody();
   if failures <> '' then raise exception 'session requests:%', failures; end if;
-  raise notice 'ok  : a clinician reads its own company''s requests only';
+  raise notice 'ok  : a clinician reads its own company''s requests, and no other company''s';
 end $$;
 
 -- ---- 6. an appointment cannot be moved to another clinician --------------

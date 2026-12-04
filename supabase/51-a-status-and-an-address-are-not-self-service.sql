@@ -106,29 +106,71 @@ create policy therapists_insert_own on therapists
   );
 
 -- ---------------------------------------------------------------------------
--- 3. A person connects THEMSELVES to a clinician
+-- 3. A clinician holds the record of a person who ASKED for them
 --
--- The legitimate link is `redeem_therapist_code()`: the PERSON enters the
--- clinician's code, and the function inserts the row with
--- b2c_profile_id = the person. So the only b2c_profile_id a client may write
--- is their own — which is exactly what that function writes, and exactly what
--- an attacker pointing the column at somebody else does not.
+-- The attack: the policy on `patients` constrained therapist_id and said
+-- nothing about b2c_profile_id, so any account could point that column at any
+-- person, write that person's sharing consent itself, and read their self-use
+-- sessions — protocol codes and VAS scores included.
+--
+-- But "only your own id" is the wrong rule, and the first draft of this guard
+-- used it: it refused the two places where a CLINICIAN legitimately writes
+-- somebody else's id, and one of them is live. Proved on a probe database —
+--   * `patientForAppointment` (supabase.ts:625): the person books, then the
+--     clinician opens the booking and the record is created. The call site
+--     swallows its error, so this failed SILENTLY and the plan, the
+--     prescriptions and the notes simply had nowhere to live.
+--   * `acceptSessionRequest` (supabase.ts:840): the person asks for a
+--     session, a clinician accepts, the record carries their id.
+--
+-- So the question is not whose id it is. It is whether that person asked for
+-- this clinician, and there are exactly three ways they can have:
+--   1. they connected themselves with the clinician's code
+--      (`redeem_therapist_code()` writes b2c_profile_id = themselves),
+--   2. they booked a time in this clinician's agenda,
+--   3. they opened a session request this clinician is allowed to read — the
+--      same company scope as `sr_therapist_read` in section 5.
+-- Anything else is the attack, and still raises.
 --
 -- A clinician's own private patient, with no Good Loop account behind it,
 -- keeps working: b2c_profile_id stays null.
 -- ---------------------------------------------------------------------------
 create or replace function patients_link_is_the_persons_own() returns trigger
   language plpgsql security definer set search_path = public as $$
+declare
+  v_me uuid;
 begin
   if auth.uid() is null or is_admin() then return new; end if;
   if tg_op = 'UPDATE' and new.b2c_profile_id is not distinct from old.b2c_profile_id then
     return new;
   end if;
-  if new.b2c_profile_id is not null and new.b2c_profile_id <> current_profile() then
-    raise exception 'a person connects themselves to a clinician, with that clinician''s code'
-      using errcode = 'P0001', hint = 'LINK_NOT_YOURS';
+  if new.b2c_profile_id is null then return new; end if;
+  v_me := current_profile();
+
+  -- The person connecting THEMSELVES: redeem_therapist_code().
+  if new.b2c_profile_id = v_me then return new; end if;
+
+  -- The clinician writing the record of somebody who ASKED FOR THEM: a
+  -- booking that person made in their agenda, or a session request this
+  -- clinician is allowed to read (the same company scope as sr_therapist_read).
+  if new.therapist_id = v_me and (
+       exists (select 1 from appointments a
+                where a.therapist_id = new.therapist_id
+                  and a.profile_id = new.b2c_profile_id)
+       or exists (select 1 from session_requests sr
+                   where sr.profile_id = new.b2c_profile_id
+                     and (sr.claimed_by = new.therapist_id
+                          or (sr.status = 'open' and (
+                                sr.company_id is null
+                                or exists (select 1 from company_therapists ct
+                                            where ct.company_id = sr.company_id
+                                              and ct.therapist_id = new.therapist_id)))))
+     ) then
+    return new;
   end if;
-  return new;
+
+  raise exception 'a clinician holds a record only for a person who asked for them'
+    using errcode = 'P0001', hint = 'LINK_NOT_YOURS';
 end $$;
 drop trigger if exists patients_link_is_the_persons_own on patients;
 create trigger patients_link_is_the_persons_own
